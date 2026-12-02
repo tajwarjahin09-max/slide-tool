@@ -131,7 +131,7 @@
         <div class="config-row">
             <div style="flex:1;"><label>Segment</label>
                 <select id="segmentSelect" onchange="onSegmentChange()" style="width:100%; padding:10px; background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:6px; font-size:13px;">
-                    <option value="senior">Senior</option><option value="junior">Junior</option></select></div>
+                    <option value="senior">Senior</option><option value="junior">Junior</option><option value="sheet">Sheet to MCQ</option></select></div>
         </div>
         <div class="config-row" id="groupRow">
             <div style="flex:1;"><label>Subject group</label>
@@ -143,23 +143,55 @@
                     <option value="existing">Existing process (bold = sub-heading)</option>
                     <option value="masterbook">Master Book (stickers + 11–12 pt = headings, 10 pt = body)</option></select></div>
         </div>
+        <div class="config-row" id="inputModeRow">
+            <div style="flex:1;"><label>Input (Senior only)</label>
+                <select id="inputMode" onchange="onInputModeChange()" style="width:100%; padding:10px; background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:6px; font-size:13px;">
+                    <option value="single">1 file</option>
+                    <option value="batch">Bulk (many chapter files → one PPTX each) – Senior only</option>
+                    <option value="oneshot">One Shot (many files → one PPTX each, ONLY CQ + MCQ content slides, with cover and ending) – Senior &amp; Junior</option></select></div>
+        </div>
         <div class="config-row" id="juniorRow" style="display:none;">
             <div style="flex:1;"><label>Class (auto, from file name)</label>
                 <input type="text" id="juniorClass" placeholder="from file name" style="width:100%; padding:10px; background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:6px; font-size:13px;"></div>
             <div style="flex:1;"><label>Subject (auto, from file name)</label>
                 <input type="text" id="juniorSubject" placeholder="from file name" style="width:100%; padding:10px; background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:6px; font-size:13px;"></div>
         </div>
-        <div class="config-row">
+        <div class="config-row" id="templateRow">
             <div style="flex:2;"><label id="templateLabel">Template (subject / class)</label>
                 <select id="templateSelect" onchange="onTemplateChange()" style="width:100%; padding:10px; background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:6px; font-size:13px;"></select></div>
             <div style="flex:3;"><label id="chapterLabel">Chapter name (auto-filled from the DOCX file name)</label>
                 <input type="text" id="chapterName" placeholder="Filled automatically when you choose a DOCX" style="width:100%; padding:10px; background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:6px; font-size:13px;"></div>
         </div>
         <div class="preview-note" id="templateStatus"></div>
-        <button class="secondary-btn" style="margin-top:10px;" onclick="resetTemplateLayout()">↺ Reset layout numbers to the template defaults</button>
+        <button class="secondary-btn" id="resetLayoutBtn" style="margin-top:10px;" onclick="resetTemplateLayout()">↺ Reset layout numbers to the template defaults</button>
     </div>
 
-    <div class="card">
+    <div class="card" id="batchCard" style="display:none;">
+        <div class="instruction-box">
+            <strong style="color: var(--success); display:block; margin-bottom: 6px;">② 📚 Batch – select many chapter DOCX files</strong>
+            One subject and one template (chosen above) for the whole batch. Every file becomes its own PPTX. The name comes from the document header
+            (<i>subject paper ▶ chapter no. ▶ chapter name</i>), in the language it is written in. Files whose header has no chapter name ask you to type it.
+            <br><b>One Shot</b> (Senior and Junior) uses the same list, but each PPTX holds only the CQ and MCQ slides: no body slides, cover, ending or chapter-name text.
+        </div>
+        <div class="drop-zone" id="batchDrop">
+            <input id="batchInput" type="file" multiple accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+            <div class="drop-icon">📚</div>
+            <div class="drop-title">Drop DOCX files here or click to choose</div>
+            <div class="drop-sub">Select 20–30+ files at once (you can add more later)</div>
+            <button type="button" class="upload-btn" onclick="document.getElementById('batchInput').click()">Choose DOCX files</button>
+        </div>
+        <div class="parser-toolbar" style="margin-top:12px">
+            <button id="batchRunBtn" class="secondary-btn" onclick="startBatch()" disabled>⚡ Process batch</button>
+            <button id="batchRetryAllBtn" class="secondary-btn" onclick="retryFailed()" disabled>↻ Retry failed only</button>
+            <button id="batchZipBtn" class="secondary-btn" onclick="downloadBatchZip()" disabled>⬇ Download all (ZIP)</button>
+            <button onclick="clearBatch()" class="danger-btn">🗑️ Clear list</button>
+        </div>
+        <div class="parse-stats" id="batchSummary" style="margin:10px 0">No files selected yet.</div>
+        <div id="batchList"></div>
+        <pre id="batchLogBox" class="log-area" style="display:none;white-space:pre-wrap;margin-top:8px"></pre>
+    </div>
+
+    <div class="card" id="singleCard">
         <div class="instruction-box">
             <strong style="color: var(--success); display:block; margin-bottom: 6px;">② 📄 Select DOCX file &amp; Parse</strong>
             Upload your educational <b>.docx</b> file. Bold headings, images, native/text tables, CQs, and MCQs will be parsed and previewed below.
@@ -193,7 +225,7 @@
         </details>
     </div>
 
-    <div class="card">
+    <div class="card" id="previewCard">
         <div class="preview-head">
             <div>
                 <strong style="color: var(--text);">Parsed Content Preview</strong>
@@ -206,7 +238,37 @@
         </div>
     </div>
 
-    <div class="card">
+    <!-- ===================== SHEET TO MCQ ===================== -->
+    <div class="card" id="sheetCard" style="display:none;">
+        <div class="instruction-box">
+            <strong style="color: var(--success); display:block; margin-bottom: 6px;">② 📊 Sheet to MCQ – one sheet, one deck per class + subject</strong>
+            Choose the sheet (<b>.xlsx</b>; use the sheet that has the pictures embedded). The tool splits it into decks (new class, new subject, or the numbering restarting at 1),
+            picks the template of each subject from the templates folder, converts the maths to PowerPoint equations and builds the MCQ slides exactly as in the other segments.
+        </div>
+        <div class="drop-zone" id="sheetDrop">
+            <input id="sheetInput" type="file" accept=".xlsx,.csv" hidden>
+            <div class="drop-icon">📊</div>
+            <div class="drop-title">Drop the sheet here or click to choose</div>
+            <div class="drop-sub">.xlsx (pictures embedded in the cells) • .csv (no pictures)</div>
+            <button type="button" class="upload-btn" onclick="document.getElementById('sheetInput').click()">Choose sheet</button>
+            <div id="sheetFileName" class="file-name"></div>
+        </div>
+        <div class="config-row" style="margin-top:12px;">
+            <div style="flex:1;"><label>Cover text for ALL decks (the chapter line of the cover; empty = left blank)</label>
+                <input type="text" id="sheetCoverText" placeholder="e.g. MCQ Practice" oninput="sheetCoverChanged()" style="width:100%; padding:10px; background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:6px; font-size:13px;"></div>
+        </div>
+        <div class="parser-toolbar" style="margin-top:10px;">
+            <button id="sheetRunBtn" class="secondary-btn" onclick="sheetGenerateAll()" disabled>⚡ Generate all decks</button>
+            <button id="sheetRetryBtn" class="secondary-btn" onclick="sheetRetryFailed()" disabled>↻ Retry failed only</button>
+            <button id="sheetZipBtn" class="secondary-btn" onclick="sheetDownloadZip()" disabled>⬇ Download all (ZIP)</button>
+        </div>
+        <div class="parse-stats" id="sheetSummary" style="margin:10px 0">No sheet loaded yet.</div>
+        <div id="sheetIssues"></div>
+        <div id="sheetDecks"></div>
+        <pre id="sheetLogBox" class="log-area" style="display:none;white-space:pre-wrap;margin-top:8px"></pre>
+    </div>
+
+    <div class="card" id="layoutCard">
         <div class="config-grid">
             <div class="config-box">
                 <strong style="color: var(--warning); font-size: 13px; display:block; margin-bottom:12px;">Global Layout X/Y Settings</strong>
@@ -309,7 +371,7 @@
     }
     function layoutFromProfile(tpl) {
         const c = (tpl && tpl.profile && tpl.profile.content) || {}, o = {};
-        const m = { tX:'headingX', tY:'headingY', tW:'headingW', tSz:'headingSize', bX:'bodyX', bY:'bodyY', bW:'bodyW' };
+        const m = { tX:'headingX', tY:'headingY', tW:'headingW', tSz:'headingSize', bX:'bodyX', bY:'bodyY', bW:'bodyW', mcqY:'mcqY', bBot:'bodyBottom' };
         for (const k in m) if (c[m[k]] != null) o[k] = String(c[m[k]]);
         return o;
     }
@@ -624,7 +686,8 @@
         // instead of capturing avoids that failure and keeps any internal line
         // breaks in the returned text intact.
         const cleaned = normalizeAllowedEdits((line || '').replace(/\u00A0/g, ' '));
-        const m = cleaned.match(/^[ \t]*(?:["'“”‘’]\s*)?(?:\(([কখগঘ])\)|([কখগঘ])[.)])[ \t]*/);
+        // "ক ." (a space before the dot) is common in typed answers, so the dot / bracket may follow after spaces.
+        const m = cleaned.match(/^[ \t]*(?:["'“”‘’]\s*)?(?:\(([কখগঘ])\)|([কখগঘ])[ \t]*[.)])[ \t]*/);
         if (!m) return null;
         return { label: m[1]||m[2], text: cleanSpaces(cleaned.slice(m[0].length)) };
     }
@@ -1117,7 +1180,8 @@
             const tag = String(el.tagName || '').toUpperCase();
             if (/^H[1-6]$/.test(tag)) return true;
             if (/font-weight\s*:\s*(bold|[6-9]\d\d)/i.test(el.getAttribute('style') || '')) return true;
-            return el.querySelectorAll('strong,b').length > 0;
+            // a bold run that holds only spaces (e.g. "উত্তর:<strong> </strong>…") is not bold text
+            return [...el.querySelectorAll('strong,b')].some(n => /\S/.test(n.textContent || ''));
         };
 
         let pipeTableBuffer = [];
@@ -1372,6 +1436,7 @@
         const mcqRows = [];
         let mode = SECTION_BODY;
         let bodyHeading = '', bodyHeadingAt = -1;
+        const lostHeadings = [];
         let bodyBar = '';          // Master Book only: header-bar heading (stickers / 12 pt)
         let currentCQ = null;
         let cqAnswerMode = false;
@@ -1397,6 +1462,24 @@
         const normalize = s => cleanSpaces(s);
         const fullQuestion = s => normalize(s); 
         const stripMCQNumberPrefix = s => normalize(s).replace(/^[০-৯\d]+\s*[।.)]\s*/, '');
+        // A board written without brackets right after the CQ number ("প্রশ্ন ১। ঢাকা বোর্ড ২০১৯") is a board tag, not scenario text.
+        // It is stored as "[ঢাকা বোর্ড ২০১৯]" so the slide builders show it as the small board tag (same as the MCQ board tag).
+        const boardify = t => {
+            const x = normalize(String(t || '')).replace(/<br\s*\/?>/gi, ' ').trim();
+            // only a line that is NOTHING BUT a board name (no brackets, no ":" , no sentence) becomes a board tag; a line that
+            // already carries a "[…]" board next to other text ("নিচের সূচিটি লক্ষ কর: [ঢা. বো. ২০২৫]") must be left exactly as written.
+            if (x && x.length <= 45 && !/[\[\]:：।?!]/.test(x) && /বোর্ড|বো\.|Board/i.test(x) && /[০-৯\d]{2,4}/.test(x)) return '[' + x.replace(/^[\s(]+|[\s)]+$/g, '') + ']';
+            return t;
+        };
+        // Integrity record for this parse: shown to the user (and checked by batch mode) so a lost or mixed-up MCQ can never pass silently.
+        const mcqDropped = [];
+        const mcqTableLines = t => {   // "___TABLE:{rows:[[{text}]]}___" -> ["cell | cell", ...]
+            try {
+                const m = String(t).match(/^___TABLE:([\s\S]*)___$/);
+                const rows = (JSON.parse(m[1]).rows) || [];
+                return rows.map(r => r.map(c => cleanSpaces(String(c && c.text != null ? c.text : c || ''))).filter(Boolean).join(' | ')).filter(Boolean);
+            } catch (e) { return []; }
+        };
         const isQuestionLine = s => /^প্রশ্ন\s*[-–—.]?\s*[০-৯\d]+\s*[।.)]/.test(normalize(s));
         const isNumberedMCQQuestion = s => /^[০-৯\d]+\s*[।.)]\s*\S/.test(normalize(s));
         const isAnswerHeader = s => /^(?:[০-৯\d]+)\s*(?:নং|নম্বর)\s*প্রশ্নের\s*উত্তর\s*[:：.]?/i.test(normalize(s));
@@ -1660,9 +1743,19 @@
                     }
                 }
 
-                const q = isNumberedMCQQuestion(s) || (isQuestionLine(s) && !isCQStart(s));
+                // A number written WITHOUT the usual "।" / "." / ")" ("৯৮ সামষ্টিক অর্থনীতির চলক কোনটি?") is still a question
+                // when options follow it; otherwise it was mistaken for stimulus text and glued onto the next MCQs.
+                const looseNumberedQ = !isNumberedMCQQuestion(s) && !isQuestionLine(s) && /^[০-৯\d]+\s+\S/.test(s) && (() => {
+                    for (let j = i + 1; j < paras.length && j < i + 6; j++) {
+                        if (paras[j].isMedia || paras[j].blank) continue;
+                        const z = normalize(paras[j].text); if (!z) continue;
+                        return isMCQOption(z) || /^(?:\(?[কখগঘঙ]\)?[.)]?\s*)+$/.test(z);
+                    }
+                    return false;
+                })();
+                const q = isNumberedMCQQuestion(s) || (isQuestionLine(s) && !isCQStart(s)) || looseNumberedQ;
                 if(q){
-                    let title = stripMCQNumberPrefix(s);
+                    let title = looseNumberedQ ? normalize(s).replace(/^[০-৯\d]+\s+/, '') : stripMCQNumberPrefix(s);
                     const bi = detectBoard(title);
                     title = bi.text;
 
@@ -1678,6 +1771,14 @@
                                 const d = paras[k].text.slice(9, -3);
                                 if(!qImage && opts.length===0 && !optEvents.length) qImage = d;   // picture between stem and options
                                 optEvents.push({t:'img', d});
+                                k++; continue;
+                            }
+                            // A TABLE between the stem and the options (e.g. a utility schedule) is part of this
+                            // question. It used to end the scan here, which dropped the whole question and left its
+                            // stem lines behind as a stray "scenario". Keep the table as text lines of the question.
+                            if(/^___TABLE:/.test(paras[k].text) && opts.length===0){
+                                const tl = mcqTableLines(paras[k].text);
+                                if(tl.length) title += (title ? MCQ_LINEBREAK : '') + tl.join(MCQ_LINEBREAK);
                                 k++; continue;
                             }
                             break;
@@ -1751,6 +1852,12 @@
                             const bm = title.match(/\s*\[([^\]]{2,40})\]\s*/);
                             if(bm){ boardTxt = bm[1].trim(); title = title.replace(bm[0], ' ').replace(/\s+/g,' ').replace(new RegExp('(?:'+MCQ_LINEBREAK+')+\\s*$'),'').trim(); }
                         }
+                        // A stimulus that was already used and whose question count is NOT stated ("… ২০ ও ২১ নং প্রশ্নের উত্তর দাও")
+                        // only carries on to a later question that itself points back to it ("উদ্দীপক অনুযায়ী …").
+                        // Anything else is an ordinary question: it must never inherit old stimulus text.
+                        if(mcqScenario && mcqScenarioUsed && mcqScenarioRemaining===null && !/উদ্দীপক|দৃশ্যকল্প/.test(title)){
+                            mcqScenario=''; mcqScenarioUsed=false; mcqScenImg=null;
+                        }
                         let scenTxt = mcqScenario;
                         if(scenTxt){   // the board tag written at the end of a shared uddipok belongs on the board tag, not in the text
                             const sb = scenTxt.match(/\s*'?\[([^\]]{2,40})\]'?\s*/);
@@ -1762,6 +1869,8 @@
                             board:boardTxt,
                             type:'M1',
                             title:scenTxt ? scenTxt + ' — ' + title : title,
+                            scn:scenTxt||'',
+                            srcNo:(s.match(/^([০-৯\d]+)/)||[])[1]||'',
                             options:normalizedOpts.map(o=>o.text),
                             optImages:imgOpts||[],
                             correct,
@@ -1785,9 +1894,11 @@
                         if(i<k-1) i=k-1;
                         continue;
                     }
+                    // numbered like a question but no usable options were found: record it, never lose it silently
+                    mcqDropped.push(((s.match(/^([০-৯\d]+)/)||[])[1]||'?') + ' ' + title.replace(new RegExp(MCQ_LINEBREAK,'g'),' ').slice(0,60));
                 }
 
-                if(!/^উত্তর\s*[:：.ঃ-]/i.test(s) && !isQuestionLine(s) && !isNumberedMCQQuestion(s) && !splitMCQOptions(s).length){
+                if(!q && !/^উত্তর\s*[:：.ঃ-]/i.test(s) && !isQuestionLine(s) && !isNumberedMCQQuestion(s) && !splitMCQOptions(s).length){
                     if(mcqScenarioUsed){
                         // The previous scenario was already attached to at least one
                         // question. This new narrative line is a fresh uddipok for a
@@ -1897,6 +2008,8 @@
                     currentCQ={number:num,scenario:rest,questions:[],scenarioRow:null,labelPrefix};
                     cqAnswerMode=false;
                     cqAnswerNumber=null;
+                    rest = boardify(rest);
+                    currentCQ.scenario = rest;
                     const row=tagTopic({kind:'CQ_SCENARIO',subHeading:labelPrefix,bodyText:rest,cqNumber:num});
                     currentCQ.scenarioRow=row;
                     cqRows.push(row);
@@ -1931,7 +2044,8 @@
                         else currentCQ.scenarioRow.bodyText=[currentCQ.scenario,questionLines].filter(Boolean).join('<br>');
                     } else {
                         if(currentCQ.questions.length===0){
-                            currentCQ.scenario=currentCQ.scenario ? currentCQ.scenario+'<br>'+s : s;
+                            const sb = currentCQ.scenario ? s : boardify(s);   // the board may sit alone on the line after "প্রশ্ন ১"
+                            currentCQ.scenario=currentCQ.scenario ? currentCQ.scenario+'<br>'+sb : sb;
                             currentCQ.scenarioRow.bodyText=currentCQ.scenario;
                         }
                     }
@@ -2007,6 +2121,13 @@
                 
                 if(cur.bold || isHeadingMatch){
                     const hd = s.replace(/[:：.ঃ-]\s*$/,'').trim();
+                    const unusedHeading = bodyHeading && bodyRows.length === bodyHeadingAt && cur.level!=='bar';   // a heading that got no text before the next heading
+                    if(unusedHeading && getProcessingMode() !== 'masterbook'){
+                        // Existing process only: stacked bold lines are kept together as one heading ("title / next title"), as the source documents already write them
+                        bodyHeading = bodyHeading + ' / ' + hd; bodyHeadingAt = bodyRows.length;
+                        continue;
+                    }
+                    // Master Book: unchanged (nothing is merged, reported or added here)
                     if(cur.level==='bar'){ bodyBar = hd; if (bodyRows.length !== bodyHeadingAt) bodyHeading = ''; }   // a sub-heading (question) that no row has used yet survives a bar heading that follows it
                     else { bodyHeading = hd; bodyHeadingAt = bodyRows.length; }
                     continue;
@@ -2053,6 +2174,9 @@
                 i = j - 1;
             }
         }
+        // Nothing may vanish silently: a bold line at the very end of the document that no text followed is kept as a body slide,
+        // and headings that were replaced by another heading before any text came are reported.
+        if(mode===SECTION_BODY && bodyHeading && bodyRows.length === bodyHeadingAt && getProcessingMode() !== 'masterbook'){ pushBody('', bodyHeading); }   // Existing process only
 
         // Consecutive lines of one worked solution (text lines + equation lines under
         // the same question heading) belong on the SAME slide, ~4-5 lines at a time,
@@ -2125,7 +2249,17 @@
         const mergedCqRows=mergeCQMathRows(cqRows);
         cqRows.length=0; mergedCqRows.forEach(r=>cqRows.push(r));
 
-        return {bodyRows,cqRows,mcqRows,sectionSeen:{
+        // ---- MCQ integrity checks (shown in the log; batch mode flags the file) ----
+        const warnings=[];
+        if(lostHeadings.length && getProcessingMode() !== 'masterbook') warnings.push('⚠ '+lostHeadings.length+' bold line(s) had no text under them before the next bold line and are not on any slide: '+lostHeadings.slice(0,6).map(x=>'"'+String(x).replace(/\s+/g,' ').slice(0,50)+'"').join(' · '));
+        if(mcqDropped.length) warnings.push('⚠ '+mcqDropped.length+' numbered MCQ(s) in the DOCX could NOT be read as questions (no options found) and are missing from the deck: '+mcqDropped.slice(0,8).map(x=>'"'+x+'"').join(' · '));
+        const byScn=new Map();
+        for(const r of mcqRows) if(r.scn){ const k=r.scn.slice(0,200); (byScn.get(k)||byScn.set(k,[]).get(k)).push(r.srcNo||'?'); }
+        for(const [k,nums] of byScn) if(nums.length>6) warnings.push('⚠ The same stimulus text ("'+k.slice(0,50)+'…") was attached to '+nums.length+' MCQs (source nos. '+nums.slice(0,10).join(', ')+'…) – possible text leak.');
+        const srcNos=mcqRows.map(r=>parseInt(normalizeDigits(r.srcNo||''),10)).filter(n=>n>0);
+        const gaps=[]; for(let q=1;q<srcNos.length;q++){ if(srcNos[q]!==srcNos[q-1]+1 && srcNos[q]>srcNos[q-1] && srcNos[q]-srcNos[q-1]<=10) gaps.push(srcNos[q-1]+'→'+srcNos[q]); }
+        if(gaps.length) warnings.push('⚠ MCQ numbering has gaps in the DOCX order (missing question(s) between: '+gaps.slice(0,8).join(', ')+').');
+        return {bodyRows,cqRows,mcqRows,warnings,sectionSeen:{
             body:bodyRows.length>0,cq:cqRows.length>0,mcq:mcqRows.length>0
         }};
     }
@@ -2170,10 +2304,14 @@
                 'options_3_answer','options_3_is_correct','options_3_image','options_3_audio','options_3_video',
                 'options_4_answer','options_4_is_correct','options_4_image','options_4_audio','options_4_video',
                 'options_5_answer','options_5_is_correct','options_5_image','options_5_audio','options_5_video','topic','explanation','explanation_images'].join('\t'));
+            // A raw line break (e.g. a question that lists "i. … ii. … iii." on separate lines) or tab inside a cell would start a new
+            // table row, and every MCQ after it would then be read as body text. Line breaks in the question stay as MCQ_LINEBREAK
+            // (the generator joins them with a space); everywhere else they become a space.
+            const oneLine = v => String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ');
             for (const q of model.mcqRows) {
-                const vals=[q.si,q.board,q.type,q.title,q.image||''];
+                const vals=[q.si,oneLine(q.board),q.type,String(q.title == null ? '' : q.title).replace(/\t/g, ' ').replace(/\r\n?|\n/g, MCQ_LINEBREAK),q.image||''];
                 for(let j=0;j<5;j++){
-                    vals.push(q.options[j]||'', (q.correct>=0 && j===q.correct) ? '1':'0', (q.optImages&&q.optImages[j])||'', '', '');
+                    vals.push(oneLine(q.options[j]), (q.correct>=0 && j===q.correct) ? '1':'0', (q.optImages&&q.optImages[j])||'', '', '');
                 }
                 vals.push(q.topic||0);
                 vals.push((q.explLines||[]).map(x=>String(x).replace(/[\t\r\n]+/g,' ')).join(MCQ_LINEBREAK), (q.explImages||[]).join('|'));
@@ -2883,6 +3021,19 @@
         } catch (e) { console.error('group figure render failed', e); return null; }
     }
 
+    // Master Book: is the text that follows this line still part of the same question (more statements, "নিচের কোনটি সঠিক?", options, the answer)?
+    // A bold / heading-sized line that is followed by such lines is a statement of the question, not a new heading.
+    function mbQuestionContinues(events, ev) {
+        const k = events.indexOf(ev);
+        for (let j = k + 1; j < events.length && j < k + 3; j++) {
+            const e = events[j];
+            if (e.type !== 'text') return false;
+            const t = String(e.text || '').trim();
+            if (!t) continue;
+            return /^(?:[ivxIVX]{1,5}\s*[.)]|\(?[কখগঘঙ]\)|[কখগঘঙa-eA-E][.)]|নিচের কোনটি|নিচের কোনগুলো|উত্তর\s*[:：.ঃ-])/.test(t);
+        }
+        return false;
+    }
     // one <w:p> -> { text, images:[{rid,cx,cy,inline}], boxes:[text], sizes:{halfpt:chars}, boldChars, chars, list }
     function mbReadParagraph(p, ctx) {
         const out = { text: '', btext: '', images: [], boxes: [], sizes: {}, boldChars: 0, chars: 0, list: false };
@@ -3166,7 +3317,7 @@
                 paras.push(ev.para); continue;
             }
             // text
-            if ((lastKind === 'mcq' || lastKind === 'cq') && zoneSz > 0 && ev.bold && !/___OMMLTOKEN/.test(ev.text) && ev.size > zoneSz && ev.size >= MB_HEADING_MIN_HALFPT && !ev.text.includes('\n') && ev.text.length <= MB_HEADING_MAX_CHARS && !/^\s*(?:[০-৯0-9]+\s*[।.)]|[কখগঘঙa-eA-E][.)]|\(?[কখগঘঙ]\)|প্রশ্ন|উত্তর|[ক-ঙ]\s*[।.)])/.test(ev.text)) openBody();   // a heading-size line inside a question zone starts ordinary content again
+            if ((lastKind === 'mcq' || lastKind === 'cq') && zoneSz > 0 && ev.bold && !/___OMMLTOKEN/.test(ev.text) && ev.size > zoneSz && ev.size >= MB_HEADING_MIN_HALFPT && !ev.text.includes('\n') && ev.text.length <= MB_HEADING_MAX_CHARS && !/^\s*(?:[০-৯0-9]+\s*[।.)]|[কখগঘঙa-eA-E][.)]|\(?[কখগঘঙ]\)|প্রশ্ন|উত্তর|[ক-ঙ]\s*[।.)]|[ivxIVX]{1,5}\s*[.)]\s*\S)/.test(ev.text) && !mbQuestionContinues(events, ev)) openBody();   // a heading-size line inside a question zone starts ordinary content again
             if (lastKind === 'mcq' || lastKind === 'cq') {
                 if (ev.size > zoneSz && !(zoneSz > 0)) zoneSz = ev.size; else if (ev.size && ev.size < zoneSz) zoneSz = Math.max(zoneSz, ev.size);
                 for (const ln0 of ev.text.split('\n')) {
@@ -3265,8 +3416,16 @@
     }
     function onModeChange() { try { localStorage.setItem(KEY + '_mode', document.getElementById('processMode').value); } catch (e) {} }
 
+    // Batch support: while a batch job runs, these two flags make parse/generate return a result
+    // instead of alert()-ing, and BATCH_OUT_NAME overrides the output file name. Single-file use is unchanged.
+    let BATCH_MODE = false, BATCH_OUT_NAME = '', LAST_JOB_ERROR = '', LAST_WARNINGS = [];
+    // One Shot: the deck holds ONLY the CQ and MCQ slides (no body/A4 slides, no cover, no ending, no chapter-name text).
+    let ONE_SHOT = false;
+    // Sheet to MCQ: while a deck of the sheet is generated these select the deck's own template and cover identity (class + subject),
+    // and the cover's chapter line comes from the "cover text" field (empty = blank) instead of a file name.
+    let SHEET_MODE = false, SHEET_TPL_ID = '', SHEET_IDENTITY = null, SHEET_COVER = '';
     async function parseUploadedDOCX() {
-        if(!uploadedDocxFile) return;
+        if(!uploadedDocxFile) return false;
         const btn=document.getElementById('parseDocBtn');
         btn.disabled=true;
         btn.textContent='⏳ Parsing DOCX…';
@@ -3328,6 +3487,8 @@
             setProgress(35,'Applying deterministic Body / MCQ / CQ rules…');
             parsedMode = masterBook ? 'masterbook' : 'existing';
             parsedDocument=buildMasterRows(paras);
+            LAST_WARNINGS = (parsedDocument.warnings || []).slice();
+            LAST_WARNINGS.forEach(w => log(w, 'warn'));
             const tsv=rowsToTSV(parsedDocument);
             document.getElementById('rawInputMaster').value=tsv;
             saveState();
@@ -3358,9 +3519,12 @@
             if(result.messages && result.messages.length) log(`⚠ Mammoth reported ${result.messages.length} non-fatal conversion notice(s).`,'warn');
             setProgress(100,'DOCX parsed and sorted.');
             document.getElementById('generateBtn').disabled=false;
+            return true;
         }catch(e){
             log('❌ DOCX parsing error: '+e.message,'err');
-            alert('DOCX parsing error: '+e.message);
+            LAST_JOB_ERROR = 'Parsing: ' + e.message;
+            if (!BATCH_MODE) alert('DOCX parsing error: '+e.message);
+            return false;
         }finally{
             btn.disabled=!uploadedDocxFile;
             btn.textContent='🔍 Parse & Sort DOCX';
@@ -3434,7 +3598,7 @@
         const entries = visibleEntries();
         if (saved && entries.some(e => e.id === saved)) sel.value = saved;
         try { const pm = localStorage.getItem(KEY + '_mode'); if (pm) document.getElementById('processMode').value = pm; } catch (e) {}
-        updateModeRow();
+        updateModeRow(); if (typeof updateInputMode === 'function') updateInputMode();
         syncChapterNameFromFile();
         updateTemplateStatus();
         if (sel.value) applyLayoutForSelection(false).catch(e => { if (st) st.textContent = '❌ ' + e.message; });
@@ -3477,16 +3641,19 @@
         document.getElementById('templateLabel').textContent = currentSegment() === 'junior' ? 'Junior template' : 'Template (subject / class)';
     }
     function getJuniorIdentity() {
+        if (SHEET_MODE) return SHEET_IDENTITY;
         if (currentSegment() !== 'junior') return null;
         const c = document.getElementById('juniorClass').value.trim(), s = document.getElementById('juniorSubject').value.trim();
         return c && s ? { cls: c, subject: s } : null;
     }
     async function onSegmentChange() {
+        if (typeof updateSheetMode === 'function') { if (updateSheetMode()) return; }   // "Sheet to MCQ" has its own card and needs none of the template / layout controls
         saveState();
         try { localStorage.setItem(KEY + '_seg', currentSegment()); localStorage.setItem(KEY + '_tpl', ''); } catch (e) {}
         fillGroupOptions('');
         fillTemplateOptions();
         updateModeRow();
+        if (typeof updateInputMode === 'function') updateInputMode();
         const only = segmentEntries();
         const sel = document.getElementById('templateSelect');
         if (currentSegment() === 'junior' && only.length === 1) sel.value = only[0].id;   // single Junior template -> preselect
@@ -3516,7 +3683,7 @@
 
     async function getSelectedTemplate() {
         const sel = document.getElementById('templateSelect');
-        const id = sel ? sel.value : '';
+        const id = SHEET_MODE ? SHEET_TPL_ID : (sel ? sel.value : '');
         if (!id) return null;
         const entry = tplEntries().find(e => e.id === id);
         if (!entry) throw new Error('Selected template "' + id + '" is not in templates/index.js.');
@@ -3727,7 +3894,7 @@
         return out.join('/');
     }
 
-    async function graftIntoTemplate(genBlob, tpl, chapterName, logFn, mcqSlides, identity) {
+    async function graftIntoTemplate(genBlob, tpl, chapterName, logFn, mcqSlides, identity, oneShot) {
         const G = await JSZip.loadAsync(genBlob);
         const T = await JSZip.loadAsync(tpl.data, { base64: true });
         const rd = async (z, p) => z.file(p) ? await z.file(p).async('string') : null;
@@ -3758,9 +3925,12 @@
             if (!mcqLayoutPart) { logFn('⚠ MCQ layout "' + prof.mcqLayout + '" not found in template – using the body layout.', 'warn'); mcqLayoutPart = bodyLayoutPart; }
         }
 
+        // One Shot now keeps the template's cover and ending slide (a template can still opt out with profile.oneShotNoCover)
+        const dropCover = !!(oneShot && prof.oneShotNoCover);
         // --- chapter name: cover slide + master layout(s)
         const fits = [];
         for (const t of prof.nameTargets) {
+            if (dropCover && t.kind === 'cover') continue;   // only for a template that opts out: no cover slide, the chapter name still goes to the layout
             const part = t.kind === 'cover' ? coverPart : layoutByName[t.layoutName];
             if (!part) { logFn('⚠ Chapter-name target layout "' + t.layoutName + '" not found in template.', 'warn'); continue; }
             const r = writeChapterName(await rd(T, part), t, chapterName);
@@ -3768,10 +3938,10 @@
             T.file(part, r.xml);
             fits.push((t.kind === 'cover' ? 'cover' : t.layoutName) + ' ' + r.fit.size + 'pt/' + r.fit.lines + ' line(s)' + (r.fit.overflow ? ' (still too long!)' : ''));
         }
-        logFn('📝 Chapter name "' + chapterName + '" written to: ' + fits.join(' · '), 'ok');
+        logFn('📝 Chapter name "' + chapterName + '" written to: ' + (fits.join(' · ') || '—') + (dropCover ? '  (One Shot: no cover / ending slide)' : ''), 'ok');
 
         // --- Junior: class + subject on the cover block, built from the template's own runs
-        if (identity && prof.identity) {
+        if (!dropCover && identity && prof.identity) {
             const idp = layoutByName[prof.identity.layout];
             const r = idp ? writeIdentity(await rd(T, idp), prof.identity, identity) : null;
             if (r && r.ok) { T.file(idp, r.xml); logFn('🏷 Class/subject "' + identity.cls + ' · ' + identity.subject + '" written to the cover (scale ' + Math.round(r.scale * 100) + '%).', 'ok'); }
@@ -3786,6 +3956,18 @@
         let nextNum = Math.max(0, ...Object.keys(T.files).map(p => { const m = p.match(/^ppt\/slides\/slide(\d+)\.xml$/); return m ? +m[1] : 0; })) + 1;
         let nextId = Math.max(255, ...tSlideIds.map(a => +a.id)) + 1;
         let ct = await rd(T, '[Content_Types].xml');
+        if (dropCover) {   // opt-out only: the cover and the ending slide are removed from the package completely
+            const gone = [coverPart, ...(endingPart ? [endingPart] : [])], goneIds = [];
+            for (const a of [tSlideIds[0], ...(endingPart ? [tSlideIds[tSlideIds.length - 1]] : [])]) {
+                goneIds.push(a.id);
+                tPresRels = tPresRels.replace(new RegExp('<Relationship\\b[^>]*\\bId="' + a['r:id'] + '"[^>]*/>'), '');
+            }
+            for (const p of gone) {
+                T.remove(p); T.remove(p.replace(/([^/]+)$/, '_rels/$1.rels'));
+                ct = ct.replace(new RegExp('<Override\\b[^>]*PartName="/' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"[^>]*/>'), '');
+            }
+            for (const id of goneIds) tPres = tPres.replace(new RegExp('<p14:sldId\\b[^>]*\\bid="' + id + '"[^>]*/>', 'g'), '');
+        }
         const gCt = await rd(G, '[Content_Types].xml');
         const ctAdd = [];
         const newIds = [], newRels = [];
@@ -3832,12 +4014,12 @@
 
         // cover, generated slides…, ending
         const idTag = a => '<p:sldId id="' + a.id + '" r:id="' + a['r:id'] + '"/>';
-        const list = [idTag(tSlideIds[0]), ...newIds, ...(endingPart ? [idTag(tSlideIds[tSlideIds.length - 1])] : [])].join('');
+        const list = dropCover ? newIds.join('') : [idTag(tSlideIds[0]), ...newIds, ...(endingPart ? [idTag(tSlideIds[tSlideIds.length - 1])] : [])].join('');
         tPres = tPres.replace(/<p:sldIdLst>[\s\S]*?<\/p:sldIdLst>/, '<p:sldIdLst>' + list + '</p:sldIdLst>');
         T.file('ppt/presentation.xml', tPres);
 
         // document properties
-        const total = 1 + gSlides.length + (endingPart ? 1 : 0);
+        const total = dropCover ? gSlides.length : 1 + gSlides.length + (endingPart ? 1 : 0);
         if (T.file('docProps/app.xml')) {
             let app = await rd(T, 'docProps/app.xml');
             app = app.replace(/<HeadingPairs>[\s\S]*?<\/HeadingPairs>/, '').replace(/<TitlesOfParts>[\s\S]*?<\/TitlesOfParts>/, '')
@@ -3854,7 +4036,7 @@
 
     async function generateUnifiedPPTX() {
         const rawMasterData = document.getElementById('rawInputMaster').value;
-        if (!rawMasterData.trim()) return alert("Please upload and parse a DOCX first.");
+        if (!rawMasterData.trim()) { LAST_JOB_ERROR = 'Nothing was parsed from this file.'; return BATCH_MODE ? false : alert("Please upload and parse a DOCX first."); }
         if (getProcessingMode() === 'masterbook' && parsedMode !== 'masterbook') {
             return alert('The data below was NOT parsed in Master Book mode (it came from the Existing process or an older session).\n\nClick "Parse & Sort DOCX" again with Master Book selected, then Generate.');
         }
@@ -4057,13 +4239,13 @@
             if (allTopics.length === 0) allTopics.push(0);
 
             const mcqSlideCount = parsedMCQQuizzes.length * 2; 
-            const totalSlidesToProcess = inputA4.length + mcqSlideCount + inputCQ.length;
+            const totalSlidesToProcess = (ONE_SHOT ? 0 : inputA4.length) + mcqSlideCount + inputCQ.length;
 
             if(totalSlidesToProcess === 0) {
-                throw new Error("Could not detect any valid slide data. Check the DOCX structure and parsed preview.");
+                throw new Error(ONE_SHOT ? "One Shot: no CQ or MCQ was found in this DOCX." : "Could not detect any valid slide data. Check the DOCX structure and parsed preview.");
             }
 
-            log(`Data Detected: ${inputA4.length} Body/Media | ${parsedMCQQuizzes.length} MCQs | ${inputCQ.length} CQs`, 'ok');
+            log(`Data Detected: ${inputA4.length} Body/Media | ${parsedMCQQuizzes.length} MCQs | ${inputCQ.length} CQs` + (ONE_SHOT ? '  → One Shot: only CQ + MCQ slides are generated.' : ''), 'ok');
 
             // ---- template (optional). Without one, behaviour is exactly as before.
             const TPL = await getSelectedTemplate();
@@ -4081,6 +4263,8 @@
             };
             const CQ_LABEL_RE = /^\s*(?:CQ\s*-\s*[০-৯\d]+|প্রশ্ন\s*[-–—.]?\s*[০-৯\d]+)\s*[:।.)\-]*\s*/i;
             let cqCtx = false;   // true while CQ slides are being drawn (continuation slides then get the tag as well)
+            let cqRecapDraw = null, cqRecapHas = () => false;   // set inside the CQ loop: draws / measures the uddipok recap box of the current CQ
+            let cqAnsHead = null;   // {sub, num}: the question (yellow sub-heading) and, without a CQ-format template, the CQ number of the answer being drawn; every continuation slide repeats it
             const TBL = Object.assign({ headerFill: '262626', bodyFill: '1D1D1D', border: 'FFFFFF' }, (TPL && TPL.profile.table) || {});
             if (TPL) log('🎨 Using template: ' + TPL.label, 'ok');
             const pptx = new PptxGenJS();
@@ -4129,6 +4313,32 @@
                 mcqSlideNumbers.add(slide._mathSlideIndex);
                 const T = CQF.tag;
                 slide.addText(cqTagText, { shape: ROUND_BOX, x: T.x, y: T.y, w: T.w, h: T.h, fill: { color: T.fill }, color: T.color, fontSize: T.size, bold: T.bold !== false, fontFace: 'Century Gothic', align: 'center', valign: 'middle', margin: 0 });
+            };
+
+            // Heading of a CQ answer slide: the number (tag at the top-left in a CQ-format template, otherwise the heading) and the yellow question under it.
+            // Returns the Y where the content may start.
+            // h.gh = a গ / ঘ answer: its slides carry the uddipok recap box (text + picture / table) above the question, on EVERY page of the answer.
+            // dry = true only measures (returns the Y where the content starts) without drawing.
+            // One set of rules for the yellow question on EVERY CQ answer slide: its own text box, the same size as the answer text, left inset 0
+            // (the answer boxes use inset 0 too, so both start on the same vertical line), measured with a 15 % safety margin (PowerPoint's Kalpurush
+            // wraps wider than the browser's measurement), and the answer starts CQ_SUB_GAP below it.
+            // (No percentage is added to a height that shows as space: PowerPoint's wider Kalpurush is simulated by measuring at 93 % of the width,
+            // which adds a line only when the text really is close to wrapping; a short question gets no extra room.)
+            const CQ_SUB_SZ = bSzMax, CQ_SUB_GAP = 0.08;
+            const cqSubH = (text, w) => estHeight(text, (w - 0.2) * 0.93, CQ_SUB_SZ, 1.2, false);   // w = box width; the text is 0.2" narrower (standard inset)
+            const drawCqAnsHead = (slide, h, dry) => {
+                const subSz = CQ_SUB_SZ;
+                let y = CQF ? CQF.scenario.y : tY;
+                if (h.gh && cqRecapDraw && cqRecapHas()) {
+                    y = cqRecapDraw(slide, dry);
+                } else if (h.num) {
+                    const he = estHeight(h.num, tW, tSz, 1.2, false) * 1.1;
+                    if (!dry) slide.addText(h.num, { x: tX, y: tY, w: tW, h: he, fontSize: tSz, fontFace: HEAD_FACE, color: HEAD_COLOR, bold: true, valign: 'top', lineSpacingMultiple: 1.2 });
+                    y = Math.max(bY, tY + he + 0.13);
+                }
+                const se = cqSubH(h.sub, bW);
+                if (!dry) slide.addText(h.sub, { x: bX, y, w: bW, h: se, fontSize: subSz, fontFace: 'Kalpurush', color: (CQF && CQF.questions.color) || 'FFC000', bold: true, valign: 'top', lineSpacingMultiple: 1.2, wrap: true });
+                return y + se + CQ_SUB_GAP;
             };
 
             let processedCount = 0;
@@ -4183,7 +4393,7 @@
             }
 
             // Mixed text + native math is rendered as ONE PowerPoint text box.
-            function queueInlineMathData(slide,data,fontSize,col){
+            function queueInlineMathData(slide,data,fontSize,col,wIn){
                 const sourceLines=Array.isArray(data?.lines)&&data.lines.length?data.lines:[[{type:'math',content:''}]];
                 const outLines=[];
                 for(const raw of sourceLines){
@@ -4194,7 +4404,7 @@
                         else if(seg.type==='math'){
                             const marker=`__MATHINLINE_${mathInjections.length+1}__`;
                             const inner=String(seg.content||'');
-                            const fs2=mathFitSize(inner,fontSize,bW);
+                            const fs2=mathFitSize(inner,fontSize,wIn||bW);
                             mathInjections.push({slideIndex:slide._mathSlideIndex,marker,omml:convertOmmlForPptx(`<m:oMath>${inner}</m:oMath>`,fs2*100,col),fallbackText:ommlToPlainTextFallback(`<m:oMathPara><m:oMath>${inner}</m:oMath></m:oMathPara>`),fontSizeHundredths:fs2*100,color:col});
                             out+=marker;
                         }
@@ -4204,26 +4414,33 @@
                 while(outLines.length&&!outLines[outLines.length-1].trim())outLines.pop();
                 return outLines;
             }
-            function renderInlineMathTextBox(slide,data,startY,fontSize){
-                const lines=queueInlineMathData(slide,data,fontSize,BODY_COLOR); if(!lines.length)return 0;
-                // Same 130% line spacing as every other Bangla body line, and no RTL
-                // paragraph mode / autofit, so mixed text+math lines look exactly like
-                // the normal text lines around them.
-                const structuredRe=/<m:(?:f|rad|nary|sSup|sSub|sSubSup|d|acc|bar|func|limLow|limUpp)\b/;
-                const srcLines=Array.isArray(data?.lines)?data.lines:[];
+            // height of a mixed text + equation block at width W (no drawing)
+            // (W = the BOX width; the text itself is 0.2" narrower because every text box now uses the standard 0.10" left / right inset)
+            function inlineMathH(data,fontSize,W){
                 let h=0.1;
-                srcLines.forEach(line=>{
-                    const segs=Array.isArray(line)?line:[];
-                    if(!segs.length)return;
-                    const plain=segs.map(sg=>sg&&sg.type==='math'?'অঅঅঅঅ':String(sg?.content||'')).join('');
-                    const hasMath=segs.some(sg=>sg&&sg.type==='math');
-                    const structured=segs.some(sg=>sg&&sg.type==='math'&&structuredRe.test(String(sg.content||'')));
-                    // lines that hold an equation use single line spacing (130% on top of an equation's own height left big gaps)
-                    h+=mathLineH(segs,fontSize,bW);
+                (Array.isArray(data?.lines)?data.lines:[]).forEach(line=>{ const segs=Array.isArray(line)?line:[]; if(!segs.length)return; h+=mathLineH(segs,fontSize,W-0.2); });
+                return Math.max(0.6,h);
+            }
+            // The runs (one per source line) of a mixed text + equation block, with ONE line-spacing rule: lines with a plain / simple inline
+            // equation use the same 130 % as every other body line; only a line holding a tall structured equation (fraction, root, sum...)
+            // uses 100 %, because 130 % on top of such an equation's own height leaves a big gap.
+            const MATH_STRUCT_RE=/<m:(?:f|rad|nary|sSup|sSub|sSubSup|d|acc|bar|func|limLow|limUpp)\b/;
+            function mathRuns(slide,data,fontSize,boxW){
+                const lines=queueInlineMathData(slide,data,fontSize,BODY_COLOR,boxW-0.2);
+                const src=Array.isArray(data?.lines)&&data.lines.length?data.lines:[];
+                return lines.map((ln,i)=>{
+                    const segs=Array.isArray(src[i])?src[i]:[];
+                    const structured=segs.some(sg=>sg&&sg.type==='math'&&MATH_STRUCT_RE.test(String(sg.content||'')));
+                    return {text:ln,options:{fontSize,fontFace:'Kalpurush',color:BODY_COLOR,breakLine:true,lineSpacingMultiple:structured?1.0:1.3,paraSpaceBefore:0,paraSpaceAfter:0}};
                 });
-                h=Math.max(0.6,h);
-                const runs=lines.map((ln,i)=>({text:ln,options:{breakLine:i<lines.length-1,lineSpacingMultiple:/__MATHINLINE_\d+__/.test(ln)?1.0:1.3,paraSpaceBefore:0,paraSpaceAfter:0}}));
-                slide.addText(runs,{x:bX,y:startY,w:bW,h,fontSize,fontFace:'Kalpurush',color:BODY_COLOR,align:'left',valign:'top',margin:0,wrap:true,lineSpacingMultiple:1.3,paraSpaceAfterPt:0,charSpacing:0});
+            }
+            function renderInlineMathTextBox(slide,data,startY,fontSize,wIn){
+                const W=wIn||bW;
+                const runs=mathRuns(slide,data,fontSize,W); if(!runs.length)return 0;
+                const h=inlineMathH(data,fontSize,W);
+                runs[runs.length-1].options.breakLine=false;
+                // standard 0.10" inset (same as every normal text box): equation paragraphs start on the same line as the plain ones
+                slide.addText(runs,{x:bX,y:startY,w:W,h,fontSize,fontFace:'Kalpurush',color:BODY_COLOR,align:'left',valign:'top',wrap:true,paraSpaceAfterPt:0,charSpacing:0});
                 return h;
             }
             function legacyMathLayout(omml,size){
@@ -4263,15 +4480,85 @@
                 if(w>maxWi){w=maxWi;h=w/r;}
                 return {w,h};
             }
-            function renderImageBlock(slide,base64,startY,maxH){
+            function renderImageBlock(slide,base64,startY,maxH,center){
                 const avail=maxH||Math.max(1.2,Math.min(IMG_MAX_H,slideBottomLimit-startY));
                 const {w,h}=fitImage(base64,avail);
-                slide.addImage({data:base64,x:(w>IMG_MAX_W+0.01?bX:bX+bW-w),y:startY,w,h});
+                // a picture with no text of its own is centred in the content area (not pushed to the right edge with an empty slide beside it)
+                slide.addImage({data:base64,x:(w>IMG_MAX_W+0.01?bX:(center?bX+(bW-w)/2:bX+bW-w)),y:startY,w,h});
                 return h;
+            }
+            // TEXT and PICTURE SIDE BY SIDE: the text sits in a left column, the picture is right-aligned (same size rule as every other picture),
+            // both starting at y. A picture never sits alone with an empty slide beside it when there is text that belongs with it.
+            // Returns {usedH, restLines}: restLines = the lines that did not fit under the picture's height budget, to be continued on the next slide.
+            // Take as many of `lines` as fit in `avail` inches at width w. A single paragraph that is taller than the space is CUT at a sentence end
+            // (or, when one sentence alone is too tall, at a word end) instead of being placed whole and running off the slide.
+            // Heights are measured with a 10 % safety margin (PowerPoint's Kalpurush wraps wider than the browser measurement).
+            function fitLinesToHeight(lines, w, size, avail) {
+                const h = t => estHeight(t, (w - 0.2) * 0.94, size, 1.3, false);   // w = box width; text is 0.2" narrower (standard inset), measured at 94 % because PowerPoint's Kalpurush wraps wider than the browser
+                const fit = [];
+                for (let i = 0; i < lines.length; i++) {
+                    if (h([...fit, lines[i]].join('\n')) <= avail) { fit.push(lines[i]); continue; }
+                    if (fit.length) return { fit, rest: lines.slice(i) };
+                    const sents = splitSentences(lines[i]);
+                    let take = '', used = 0, remainder = '';
+                    for (const s of sents) { const c = take ? take + ' ' + s : s; if (h(c) <= avail) { take = c; used++; } else break; }
+                    if (take) remainder = sents.slice(used).join(' ');
+                    else {   // one sentence alone is too tall: cut at a word end
+                        const words = String(lines[i]).split(/\s+/); let k = 0;
+                        for (; k < words.length; k++) { const c = take ? take + ' ' + words[k] : words[k]; if (h(c) <= avail) take = c; else break; }
+                        if (!take) { take = words[0]; k = 1; }
+                        remainder = words.slice(k).join(' ');
+                    }
+                    fit.push(take);
+                    return { fit, rest: [...(remainder ? [remainder] : []), ...lines.slice(i + 1)] };
+                }
+                return { fit, rest: [] };
+            }
+            // Same idea for a line made of text + equations (MATHJSON): a line taller than `cap` is cut into several lines at sentence ends.
+            function expandTallMathLines(lines, W, size, cap) {
+                const hh = segs => mathLineH(segs, size, W * 0.94);
+                const out = [];
+                for (const ln of lines) {
+                    const segs = Array.isArray(ln) ? ln : [];
+                    if (!segs.length || hh(segs) <= cap) { out.push(ln); continue; }
+                    const tokens = [];
+                    for (const sg of segs) {
+                        if (sg && sg.type === 'text') {
+                            const parts = String(sg.content || '').split(/(?<=[।.!?])\s+/);
+                            parts.forEach((p, ix) => {
+                                const piece = p + (ix < parts.length - 1 ? ' ' : '');
+                                if (hh([{ type: 'text', content: piece }]) <= cap) { tokens.push({ type: 'text', content: piece }); return; }
+                                let cur = '';   // one sentence alone is too tall: word groups
+                                for (const wd of piece.split(/(\s+)/)) { if (cur && hh([{ type: 'text', content: cur + wd }]) > cap) { tokens.push({ type: 'text', content: cur }); cur = wd; } else cur += wd; }
+                                if (cur) tokens.push({ type: 'text', content: cur });
+                            });
+                        } else tokens.push(sg);
+                    }
+                    let cur = [];
+                    for (const tk of tokens) { const trial = [...cur, tk]; if (cur.length && hh(trial) > cap) { out.push(cur); cur = [tk]; } else cur = trial; }
+                    if (cur.length) out.push(cur);
+                }
+                return out;
+            }
+            const SIDE_BY_SIDE_MAX_RATIO = 3.5;   // a wide strip picture keeps the old full-width layout
+            const canSideBySide = base64 => pngRatio(base64) < SIDE_BY_SIDE_MAX_RATIO;
+            function placeTextWithImage(slide, lines, base64, y, bottom, fontSize, bullet, noInset) {
+                const r = pngRatio(base64);
+                const avail = Math.max(0.6, bottom - y);
+                const { w: iw, h: ih } = fitImage(base64, avail);
+                const tw = bW - iw - 0.2;
+                const sp = fitLinesToHeight(lines, tw, fontSize, avail);   // never more than fits; a long paragraph is cut at a sentence end
+                const fit = sp.fit;
+                const textH = estHeight(fit.join('\n'), tw * 0.94, fontSize, 1.3, false);
+                slide.addText(fit.map(t => ({ text: t, options: { fontSize, fontFace: 'Kalpurush', color: BODY_COLOR, breakLine: true, lineSpacingMultiple: 1.3 } })), Object.assign(
+                    { x: bX, y, w: tw, h: Math.max(0.4, Math.min(avail, Math.max(textH, ih))), align: 'left', valign: 'top', wrap: true },
+                    bullet ? { bullet: { type: 'bull', code: '2022' } } : {}));   // standard 0.10" inset, like every other body text box
+                slide.addImage({ data: base64, x: bX + bW - iw, y, w: iw, h: ih });
+                return { usedH: Math.max(textH, ih), restLines: sp.rest };
             }
 
             function renderTableBlock(slide, tableData, startY, rowTitle, headerBold, fontSizeOverride) {
-                const TABLE_FONT_SIZE = fontSizeOverride || 22;
+                let TABLE_FONT_SIZE = fontSizeOverride || 22;   // (a CQ answer table may step this down so it fits its page, see below)
                 const TABLE_HEADER_FILL = TBL.headerFill;
                 const TABLE_BODY_FILL = TBL.bodyFill;
                 const TABLE_BORDER = { pt: 1, color: TBL.border };
@@ -4353,11 +4640,28 @@
                     return maxH;
                 };
 
+                // CQ answer table: try a smaller table font first so the whole table fits on the slide under the recap + question
+                // (the answer text and the question are never shrunk; a table is data, so it may be).
+                if (cqCtx && cqAnsHead && !fontSizeOverride) {
+                    const availFirst = slideBottomLimit - startY;
+                    let chosen = 22;
+                    for (const f of [22, 20, 18, 16, 14, 12]) {
+                        chosen = f; TABLE_FONT_SIZE = f;
+                        if (tableData.reduce((s, r) => s + rowHeight(r), 0) <= availFirst) break;
+                    }
+                    TABLE_FONT_SIZE = chosen;
+                }
                 // Only treat row 1 as a repeating styled header if it was genuinely
                 // bold in the source table. Otherwise every row is just a normal row.
                 const headerRow = headerBold ? (tableData[0] || []) : null;
                 const headerHeight = headerRow ? rowHeight(headerRow) : 0;
                 const bodyRowsData = headerRow ? tableData.slice(1) : tableData;
+                // CQ answer tables: the first row (the column titles) is repeated on every continuation page, and a continuation page starts
+                // below the same recap / question block as the first page, so the paginator measures that block (dry run) instead of assuming bY.
+                const isCqAns = cqCtx && !!cqAnsHead;
+                const repRow = (isCqAns && !headerRow && tableData.length > 1) ? tableData[0] : null;
+                const repHeight = repRow ? rowHeight(repRow) : 0;
+                const contStartY = isCqAns ? drawCqAnsHead(null, cqAnsHead, true) : bY;
 
                 const makeCells = (row, isHeader, sl) => row.map(cell => ({
                     text: (sl && MX_ANY_RE.test(String(cell.text == null ? '' : cell.text)))
@@ -4432,13 +4736,15 @@
                     if (usedHeight + rh > availableThisPage && currentPage.length > 0) {
                         pages.push(currentPage);
                         currentPage = [];
-                        usedHeight = headerHeight;
-                        availableThisPage = slideBottomLimit - bY;
+                        usedHeight = headerHeight + repHeight;
+                        availableThisPage = slideBottomLimit - contStartY;
                     }
                     currentPage.push(r);
                     usedHeight += rh;
                 }
                 pages.push(currentPage);
+                // never leave the lone title row alone on a page: join it with the next page (that page already has room for the repeated title row)
+                if (repRow && pages.length > 1 && pages[0].length === 1) { pages.splice(0, 2, [...pages[0], ...pages[1]]); }
 
                 const usedHeightForPage = (pageRows, hH) => pageRows.reduce((sum, r) => sum + rowHeight(r), hH);
 
@@ -4448,13 +4754,14 @@
 
                     if (pageIdx > 0) {
                         pageSlide = createBaseSlide();
-                        if (cqCtx && CQF) { drawCQTag(pageSlide); pageStartY = drawHeadings(pageSlide, '', rowTitle); }
+                        if (cqCtx && cqAnsHead) { if (CQF) drawCQTag(pageSlide); pageStartY = drawCqAnsHead(pageSlide, cqAnsHead); }   // CQ answer: same number + yellow question on every page
+                        else if (cqCtx && CQF) { drawCQTag(pageSlide); pageStartY = drawHeadings(pageSlide, '', rowTitle); }
                         else pageStartY = drawHeadings(pageSlide, curBar, rowTitle);
                     }
 
                     const pptxTableData = headerRow
                         ? [makeCells(headerRow, true, pageSlide), ...pageRows.map(r => makeCells(r, false, pageSlide))]
-                        : pageRows.map(r => makeCells(r, false, pageSlide));
+                        : ((repRow && pageIdx > 0) ? [makeCells(repRow, false, pageSlide)] : []).concat(pageRows.map(r => makeCells(r, false, pageSlide)));
 
                     // THE actual root cause of the leak: PptxGenJS's table
                     // builder sizes a table's own OUTER FRAME (the <p:xfrm>
@@ -4475,12 +4782,13 @@
                     // behavior. Passing explicit w/h here makes the frame match
                     // the real table bounds instead of that unrelated default.
                     const tableW = bW;
-                    const tableH = Math.max(0.35, usedHeightForPage(pageRows, headerHeight));
+                    const repOnPage = (repRow && pageIdx > 0) ? 1 : 0;
+                    const tableH = Math.max(0.35, usedHeightForPage(pageRows, headerHeight + (repOnPage ? repHeight : 0)));
                     pageSlide.addTable(pptxTableData, {
                         x: bX,
                         y: pageStartY,
                         w: tableW,
-                        rowH: Array((headerRow ? 1 : 0) + pageRows.length).fill(0.3),   // minimum only: PowerPoint grows every row to fit its own text, so there is no empty space
+                        rowH: Array((headerRow ? 1 : 0) + repOnPage + pageRows.length).fill(0.3),   // minimum only: PowerPoint grows every row to fit its own text, so there is no empty space
                         colW: colWs,
                         border: TABLE_BORDER,
                         color: "FFFFFF",
@@ -4504,12 +4812,62 @@
                 return { rawBodyCol, isImage, isTable, isMath, isMathJson };
             }
 
+            // ---- CQ stimulus (উদ্দীপক) media: a picture / table that belongs to the stimulus is drawn INSIDE the scenario box,
+            // below the stimulus text and above the questions (ক খ গ ঘ), as a thumbnail-sized block.
+            // planStim() measures it (scale < 1 shrinks it when the slide is tight); drawStim() paints it.
+            function planStim(mbList, wMax, scale) {
+                const items = []; let h = 0;
+                for (const mb of mbList) {
+                    if (mb.isImage) {
+                        const m = mb.rawBodyCol.match(/___IMAGE:([\s\S]*)___/); if (!m) continue;
+                        const r = pngRatio(m[1]) || 4 / 3;
+                        const ih = Math.min(1.9 * scale, wMax / r), iw = ih * r;
+                        items.push({ kind: 'img', data: m[1], w: iw, h: ih }); h += ih + 0.1;
+                    } else if (mb.isTable) {
+                        const m = mb.rawBodyCol.match(/___TABLE:([\s\S]*)___/); if (!m) continue;
+                        let tp; try { tp = normalizeTablePayload(JSON.parse(m[1])); } catch (e) { continue; }
+                        const rows = tp.rows || []; if (!rows.length) continue;
+                        const span = row => row.reduce((s, c) => s + (c.colspan || 1), 0);
+                        const nC = Math.max(1, ...rows.map(span));
+                        const sc = Array(nC).fill(4);
+                        rows.forEach(row => { let ci = 0; for (const c of row) { const sp = c.colspan || 1; if (sp === 1) sc[ci] = Math.max(sc[ci], Math.min(40, Math.sqrt(String(c.text == null ? '' : c.text).length) * 4)); ci += sp; } });
+                        const tot = sc.reduce((a, b) => a + b, 0), colW = sc.map(v => wMax * v / tot);
+                        const cap = 2.3 * scale; let fs = 16, rowH = [], th = 0;
+                        // font steps down with the scale; row height = its text lines + a thin cell margin (cells are drawn with a small margin below)
+                        for (const f of [16, 14, 12, 11, 10, 9, 8, 7, 6]) {
+                            fs = f; rowH = rows.map(row => { let ci = 0, mh = f * 1.2 / 72 + 0.06; for (const c of row) { const sp = c.colspan || 1; let w = 0; for (let k = 0; k < sp; k++) w += colW[Math.min(nC - 1, ci + k)]; mh = Math.max(mh, estHeight(mxPlain(String(c.text == null ? '' : c.text)), Math.max(0.3, w - 0.1), f, 1.2, false, 1.1) + 0.04); ci += sp; } return mh; });
+                            th = rowH.reduce((a, b) => a + b, 0); if (th <= cap) break;
+                        }
+                        items.push({ kind: 'tbl', rows, colW, rowH, fs, headerBold: !!tp.headerBold, w: wMax, h: th }); h += th + 0.1;
+                    }
+                }
+                return { items, h };
+            }
+            function drawStim(slide, stim, x, y, wMax) {
+                for (const it of stim.items) {
+                    if (it.kind === 'img') slide.addImage({ data: it.data, x: x + (wMax - it.w) / 2, y, w: it.w, h: it.h });
+                    else {
+                        const cells = it.rows.map((row, ri) => row.map(c => ({ text: mxPlain(String(c.text == null ? '' : c.text)),
+                            options: Object.assign({ fontSize: it.fs, fontFace: 'Kalpurush', color: BODY_COLOR, bold: it.headerBold && ri === 0, margin: [0.02, 0.05, 0.02, 0.05], fill: { color: (it.headerBold && ri === 0) ? TBL.headerFill : TBL.bodyFill } }, (c.colspan || 1) > 1 ? { colspan: c.colspan } : {}) })));
+                        slide.addTable(cells, { x, y, w: wMax, colW: it.colW, rowH: it.rowH, border: { pt: 1, color: TBL.border }, autoPage: false });
+                    }
+                    y += it.h + 0.1;
+                }
+            }
+            // choose the largest scale at which text (at its smallest size) + media + questions still fit under `limitY`
+            function pickStimScale(mbList, wMax, fixedH, limitY, scales) {
+                const S = scales || [1, 0.75, 0.55, 0.4];
+                for (const sc of S) { const p = planStim(mbList, wMax, sc); if (fixedH + p.h <= limitY || sc === S[S.length - 1]) return p; }
+            }
+            // The compact recap of the uddipok that sits above the গ / ঘ answers repeats the stimulus picture / table too (smaller, never dropped).
+            const RECAP_SCALES = [0.6, 0.45, 0.35, 0.28];
+
             // Render the deck topic by topic: each topic's A4/body slides, then
             // its CQ slides, then its MCQ slides — before moving on to the next
             // topic (rather than grouping all A4s, then all CQs, then all MCQs
             // across the whole document).
             for (const topic of allTopics) {
-            const inputA4 = inputA4ByTopic.get(topic) || [];
+            const inputA4 = ONE_SHOT ? [] : (inputA4ByTopic.get(topic) || []);
             const inputCQ = inputCQByTopic.get(topic) || [];
             const parsedMCQQuizzes = mcqByTopic.get(topic) || [];
 
@@ -4542,6 +4900,26 @@
                     if (title !== groupTitle || barOf(cols) !== groupBar) break;
                     groupItems.push(decodeRowBody(cols[1] || ""));
                     rowIdx++;
+                }
+
+                // PICTURE + TEXT SIDE BY SIDE: a picture is shown together with the text that belongs with it (the text that FOLLOWS it; when the
+                // picture is the last thing of its group, the text before it) instead of alone on a slide or stacked below the text.
+                // Wide strip pictures keep the full-width layout.
+                {
+                    const plainText = it => !it.isImage && !it.isTable && !it.isCombo && (it.isMath ? !!it.isMathJson : String(it.rawBodyCol || '').replace(/<br\s*\/?>/gi, '').trim());
+                    const out = [];
+                    for (let k = 0; k < groupItems.length; k++) {
+                        const it = groupItems[k];
+                        const mi = it.isImage ? String(it.rawBodyCol).match(/___IMAGE:([\s\S]*)___/) : null;
+                        if (mi && canSideBySide(mi[1])) {
+                            const nxt = groupItems[k + 1];
+                            if (nxt && plainText(nxt)) { out.push({ isCombo: true, imgB64: mi[1], textItem: nxt, isImage: false, isTable: false, isMath: false }); k++; continue; }
+                            const prv = out[out.length - 1];
+                            if (prv && plainText(prv)) { out.pop(); out.push({ isCombo: true, imgB64: mi[1], textItem: prv, isImage: false, isTable: false, isMath: false }); continue; }
+                        }
+                        out.push(it);
+                    }
+                    groupItems = out;
                 }
 
                 const startNewSlide = () => {
@@ -4642,6 +5020,37 @@
                         // just with no further splitting attempted on any item.
                     }
                     const item = workQueue.shift();
+                    if (item.isCombo && item.textItem.isMath) {   // picture + its text WITH equations, side by side
+                        flushTextBuf();
+                        const mm = item.textItem.rawBodyCol.match(/___MATHJSON:([A-Za-z0-9+/=]+)___/);
+                        const md = mm ? decodeMathJsonPayload(mm[1]) : null;
+                        const fi = fitImage(item.imgB64, Math.max(1.2, slideBottomLimit - dynBY));
+                        const tw = bW - fi.w - 0.2;
+                        const mh = md ? inlineMathH(md, bSzMax, 0.94 * tw) : 0;
+                        const need = Math.max(mh, fi.h);
+                        if (md && dynBY > slideStartY + 0.05 && dynBY + need > slideBottomLimit) { ({ slide, y: dynBY } = startNewSlide()); slideStartY = dynBY; }
+                        const fi2 = fitImage(item.imgB64, Math.max(1.2, slideBottomLimit - dynBY));
+                        const tw2 = bW - fi2.w - 0.2, mh2 = md ? inlineMathH(md, bSzMax, 0.94 * tw2) : 0;
+                        if (md && dynBY + Math.max(mh2, fi2.h) <= slideBottomLimit) {
+                            renderInlineMathTextBox(slide, md, dynBY, bSzMax, tw2);
+                            slide.addImage({ data: item.imgB64, x: bX + bW - fi2.w, y: dynBY, w: fi2.w, h: fi2.h });
+                            dynBY += Math.max(mh2, fi2.h) + 0.2;
+                        } else {   // too tall for side by side: keep the old stacked layout
+                            workQueue.unshift(item.textItem, { rawBodyCol: '___IMAGE:' + item.imgB64 + '___', isImage: true, isTable: false, isMath: false });
+                        }
+                        processedCount++;
+                        continue;
+                    }
+                    if (item.isCombo) {   // picture + its text, side by side (text left, picture right)
+                        const cLines =String(item.textItem.rawBodyCol).replace(/\\n/g, '\n').replace(/<br\s*\/?>/gi, '\n').split('\n').map(s => s.trim()).filter(Boolean);
+                        flushTextBuf();
+                        if (dynBY > slideStartY + 0.05 && slideBottomLimit - dynBY < 2.0) { ({ slide, y: dynBY } = startNewSlide()); slideStartY = dynBY; }
+                        const cRes = placeTextWithImage(slide, cLines, item.imgB64, dynBY, slideBottomLimit, bSzMax, true);
+                        dynBY += cRes.usedH + 0.2;
+                        if (cRes.restLines.length) workQueue.unshift({ rawBodyCol: cRes.restLines.join('\n'), isImage: false, isTable: false, isMath: false });
+                        processedCount++;
+                        continue;
+                    }
                     const { isImage, isTable, isMath } = item;
 
                     if (!isImage && !isTable && !isMath && !item.__preFitted) {
@@ -4695,17 +5104,12 @@
                         // of silently running off the bottom.
                         if (wholeH > avail && isFirstOnSlide && wholeH > (slideBottomLimit - slideStartY)) {
                             const lines = plain.split('\n');
-                            let fitLines = [];
                             const freshAvail = slideBottomLimit - slideStartY;
-                            for (const ln of lines) {
-                                const candidate = [...fitLines, ln].join('\n');
-                                if (fitLines.length && safeEstHeight(candidate, bW, bSzMin, 1.3, false) > freshAvail) break;
-                                fitLines.push(ln);
-                            }
-                            if (fitLines.length > 0 && fitLines.length < lines.length) {
-                                const restLines = lines.slice(fitLines.length);
-                                workQueue.unshift({ rawBodyCol: restLines.join('\n'), isImage:false, isTable:false, isMath:false });
-                                workQueue.unshift({ rawBodyCol: fitLines.join('\n'), isImage:false, isTable:false, isMath:false, __preFitted:true });
+                            // cut at paragraph ends, and a single paragraph taller than a whole slide at a sentence end (it used to run off the slide)
+                            const spB = fitLinesToHeight(lines, bW, bSzMin, freshAvail);
+                            if (spB.fit.length > 0 && spB.rest.length > 0) {
+                                workQueue.unshift({ rawBodyCol: spB.rest.join('\n'), isImage:false, isTable:false, isMath:false });
+                                workQueue.unshift({ rawBodyCol: spB.fit.join('\n'), isImage:false, isTable:false, isMath:false, __preFitted:true });
                                 continue;
                             }
                         }
@@ -4722,9 +5126,10 @@
                         if (item.isMathJson) {
                             const mm=item.rawBodyCol.match(/___MATHJSON:([A-Za-z0-9+/=]+)___/);
                             const md=mm?decodeMathJsonPayload(mm[1]):{lines:[]};
-                            const mjLines=(Array.isArray(md.lines)?md.lines:[]).filter(l=>Array.isArray(l)&&l.length);
+                            // a paragraph taller than a whole slide is cut at sentence ends so it can be paginated
+                            const mjLines=expandTallMathLines((Array.isArray(md.lines)?md.lines:[]).filter(l=>Array.isArray(l)&&l.length), bW - 0.2, bSzMax, Math.max(1.0, slideBottomLimit - slideStartY - 0.1));
                             activeSize = bSzMax;
-                            const mjH=mjLines.map(l=>mathLineH(l,bSzMax,bW));
+                            const mjH=mjLines.map(l=>mathLineH(l,bSzMax,bW-0.2));
                             itemH = 0.1 + mjH.reduce((a,b)=>a+b,0);
                             if (!item.__mjFit && dynBY + itemH > slideBottomLimit && mjLines.length > 1) {
                                 // too tall for what is left of this slide: put as many lines as fit here, continue the rest on the next slide
@@ -4828,7 +5233,9 @@
                     if (isImage) {
                         flushTextBuf();
                         const match = body.match(/___IMAGE:([\s\S]*)___/);
-                        if (match) renderImageBlock(slide, match[1], dynBY, itemH);
+                        // a picture that is the only thing on its slide (no text goes with it) is centred, not pushed to the right edge
+                        const loneImg = dynBY <= slideStartY + 0.05 && workQueue.length === 0;
+                        if (match) renderImageBlock(slide, match[1], dynBY, itemH, loneImg);
                         dynBY += itemH + 0.2;
                     } else if (isTable) {
                         flushTextBuf();
@@ -4842,22 +5249,30 @@
                         // conservatively route anything after it to a fresh slide.
                         dynBY = slideBottomLimit;
                     } else if (isMath) {
-                        flushTextBuf();
-                        // MATHJSON is the mixed text + native-equation representation.
-                        // Never route it through renderMathBlock(), which is the legacy
-                        // standalone-equation path and creates separate line boxes.
-                        let actualH=itemH;
+                        // MATHJSON is the mixed text + native-equation representation (never the legacy standalone-equation path).
+                        // Its paragraphs join the SAME text box as the plain paragraphs around them (one box per run of text / equation
+                        // paragraphs, in document order), so PowerPoint itself stacks them with even spacing: no separate boxes placed by
+                        // estimated heights, no blank gaps, and the same left inset as the plain text.
                         if (item.isMathJson) {
                             const match = body.match(/___MATHJSON:([A-Za-z0-9+/=]+)___/);
                             if (match) {
                                 const data=decodeMathJsonPayload(match[1]);
-                                actualH=renderInlineMathTextBox(slide,data,dynBY,activeSize);
+                                const mRuns=mathRuns(slide,data,activeSize,bW);
+                                if (mRuns.length) {
+                                    if (textBufY === null) textBufY = dynBY;
+                                    const mh=inlineMathH(data,activeSize,bW);
+                                    mRuns.forEach(r => textBuf.push(r));
+                                    textBufH += mh + 0.05;
+                                    dynBY += mh + 0.05;
+                                }
                             }
                         } else {
+                            flushTextBuf();
                             const match = body.match(/___MATH:([\s\S]*)___/);
+                            let actualH=itemH;
                             if (match) actualH = renderMathBlock(slide, match[1], dynBY);
+                            dynBY += (actualH || itemH || 0.8) + 0.1;
                         }
-                        dynBY += (actualH || itemH || 0.8) + 0.1;
                     } else {
                         if (textBufY === null) textBufY = dynBY;
                         textBufH += itemH + 0.15;
@@ -4881,24 +5296,78 @@
             if(inputCQ.length > 0) log(`--- Generating CQ Slides ---`, 'info');
             let memoryTitle = "CQ";
             let memoryUddipok = "";
+            let memoryRecapPlan = null;   // the recap size chosen for the current CQ (reset at every new CQ front page)
+            let memorySubQ = '';   // the ক / খ / গ / ঘ question the current answer belongs to (a continuation slide of the same answer repeats it)
+            let memoryStim = [];   // the picture(s) / table(s) of the current CQ's uddipok (decoded media rows), repeated in every গ / ঘ recap
 
             // গ and ঘ are the application questions, so every slide that answers
             // them (text, equation, image or table) carries a compact recap of the
-            // uddipok in a box above it. Returns the Y where the rest may start.
+            // uddipok in a box above it: its text AND its picture / table.
+            // Returns the Y where the rest may start.
             const GH_HEADING_RE = /^\s*["'“”‘’]*[গঘ][.)]\s/;
-            const drawUddipokRecap = (slide) => {
+            // CQ answer slides (layouts without their own CQ tag): the HEADING holds only the CQ number ("প্রশ্ন ১"); the ক / খ / গ / ঘ question
+            // is the yellow SUB-HEADING under it; the answer follows. (Templates with a CQ format keep their tag + question heading.)
+            const SUBQ_RE = /^["'“”‘’\s]*\(?[কখগঘ]\)?[.)]\s*\S/;
+            const cqNumHeading = () => /^\s*(?:CQ\s*-\s*[০-৯\d]+|প্রশ্ন\s*[-–—.]?\s*[০-৯\d]+)/i.test(memoryTitle) ? memoryTitle.trim() : '';
+            const SUBQ_COLOR = 'FFC000';
+            // The recap of the uddipok is the part that GIVES WAY: the answer and its yellow question keep their normal size, so the recap's
+            // text and its picture / table get smaller (down to 7 pt / 28 %) until the answer fits. needFn() = height the answer needs.
+            const RECAP_LEVELS = [{ rf: 12, sc: 0.6 }, { rf: 11, sc: 0.5 }, { rf: 10, sc: 0.45 }, { rf: 9, sc: 0.38 }, { rf: 8, sc: 0.32 }, { rf: 7, sc: 0.26 }, { rf: 6, sc: 0.2 }];
+            // ONE recap size per CQ: the first time a CQ's গ / ঘ needs its recap, the largest level whose box is at most RECAP_MAX_H tall is chosen
+            // and then reused for every গ / ঘ slide of that CQ (text, table, picture, equation, continuation pages), so the repeated uddipok looks
+            // identical on all of them. A long answer continues on another slide instead of making the recap smaller.
+            const RECAP_MAX_H = 1.9;
+            const planRecap = (bodyText, needFn) => {
+                if (memoryRecapPlan) return memoryRecapPlan;
+                let pick = null;
+                for (const L of RECAP_LEVELS) {
+                    const textH = bodyText.trim() ? Math.max(0.35, estHeight(bodyText, bW - 0.4, L.rf, 1.3, true)) : 0.1;
+                    const stim = memoryStim.length ? planStim(memoryStim, bW - 0.4, L.sc) : { items: [], h: 0 };
+                    pick = { rf: L.rf, textH, stim };
+                    if (textH + stim.h <= RECAP_MAX_H) break;
+                }
+                memoryRecapPlan = pick;
+                return pick;
+            };
+            const drawUddipokRecap = (slide, dry) => {
                 const uddipokClean = memoryUddipok.replace(/\\n/g, '\n').trim().replace(/\n{3,}/g, '\n\n');
-                if (uddipokClean.length < 5) return tY;
-                const boxH = Math.max(0.5, estHeight((CQF ? '' : memoryTitle + "\n") + uddipokClean, bW - 0.4, 12, 1.3, true));
+                if (uddipokClean.length < 5 && !memoryStim.length) return tY;
+                const body = (CQF ? '' : memoryTitle + "\n") + uddipokClean;
+                const R = planRecap(body, () => 2.2);
+                const textH = R.textH, stim = R.stim;
+                if (dry) return RECAP_Y + textH + stim.h + 0.13;
                 slide.addText([
-                    ...(CQF ? [] : [{ text: memoryTitle, options: { color: "FFC000", bold: true, fontSize: 12, breakLine: true } }]),
-                    { text: uddipokClean, options: { color: "FFFFFF", fontSize: 12, lineSpacingMultiple: 1.3 } }
+                    ...(CQF ? [] : [{ text: memoryTitle, options: { color: "FFC000", bold: true, fontSize: R.rf, breakLine: true } }]),
+                    { text: uddipokClean, options: { color: "FFFFFF", fontSize: R.rf, lineSpacingMultiple: 1.3 } }
                 ], {
-                    shape: ROUND_BOX, fill: { color: "222222" }, x: bX, y: RECAP_Y, w: bW, h: boxH,
+                    shape: ROUND_BOX, fill: { color: "222222" }, x: bX, y: RECAP_Y, w: bW, h: textH + stim.h,
                     align: 'left', valign: 'top', margin: 10, fontFace: "Kalpurush", wrap: true
                 });
-                return RECAP_Y + boxH + 0.13;
+                if (stim.items.length) drawStim(slide, stim, bX + 0.2, RECAP_Y + textH, bW - 0.4);
+                return RECAP_Y + textH + stim.h + 0.13;
             };
+
+            cqRecapDraw = drawUddipokRecap;
+            cqRecapHas = () => memoryUddipok.trim().length >= 5 || memoryStim.length > 0;
+
+            // ---- picture + text side by side in CQ answers: row helpers ----
+            const CQ_LABEL_TITLE_RE = /^\s*(?:CQ\s*-\s*[০-৯\d]+|প্রশ্ন\s*[-–—.]?\s*[০-৯\d]+)/i;
+            const cqRowInfo = line => {
+                const c = String(line).split('\t');
+                const title = (c[0] || '').replace(/\\n/g, '\n').replace(/(?:^|\s)__T\d+__(?=\s|$)/g, ' ').trim();
+                const body = (c[1] || '').replace(/\\n/g, '\n').trim();
+                const d = decodeRowBody(body);
+                return { title, body, d, kind: d.isImage ? 'image' : d.isTable ? 'table' : d.isMath ? 'math' : 'text', front: CQ_LABEL_TITLE_RE.test(title) || /^CQ$/i.test(title.split('\n')[0]) };
+            };
+            const cqSameAnswer = (a, b) => !a.front && !b.front && a.title === b.title;
+            // an answer picture that has no text after it is put AFTER the text that precedes it (swap), so it can sit beside that text
+            for (let k = 0; k + 1 < inputCQ.length; k++) {
+                const a = cqRowInfo(inputCQ[k]), b = cqRowInfo(inputCQ[k + 1]);
+                if (a.kind === 'text' && b.kind === 'image' && cqSameAnswer(a, b) && a.body.trim()) {
+                    const c = k + 2 < inputCQ.length ? cqRowInfo(inputCQ[k + 2]) : null;
+                    if (!(c && c.kind === 'text' && cqSameAnswer(b, c))) { const t = inputCQ[k]; inputCQ[k] = inputCQ[k + 1]; inputCQ[k + 1] = t; k++; }
+                }
+            }
 
             for (let i = 0; i < inputCQ.length; i++) {
                 let slide = createBaseSlide();
@@ -4961,7 +5430,7 @@
                     if(cqIsMathJson && /^\s*(?:CQ\s*-\s*[০-৯\d]+|প্রশ্ন\s*[-–—.]?\s*[০-৯\d]+)/i.test(rowTextT)){
                         const mm=decodedCQBody.match(/___MATHJSON:([A-Za-z0-9+/=]+)___/);
                         const md=mm?decodeMathJsonPayload(mm[1]):{lines:[]};
-                        memoryTitle=rowTextT;
+                        memoryTitle=rowTextT; memoryStim=[]; memoryRecapPlan=null;
                         memoryUddipok=(md.lines||[]).map(line=>(Array.isArray(line)?line:[]).filter(seg=>seg&&seg.type==='text').map(seg=>String(seg.content||'')).join('')).map(line=>line.trim()).filter(line=>line&&!markerQuestion(line)).join('\n');
                     }
                     let mediaTitleY = tY;
@@ -4970,11 +5439,23 @@
                         cqCtx = true; drawCQTag(slide);
                         rowTextT = rowTextT.split('\n').map(l => l.replace(CQ_LABEL_RE, '').trim()).filter(l => l && !/^\[[^\]]*\]$/.test(l)).join('\n');   // the number is in the tag now
                     }
-                    if (GH_HEADING_RE.test(rowTextT) && memoryUddipok.trim().length >= 5) {
+                    if (GH_HEADING_RE.test(rowTextT) && (memoryUddipok.trim().length >= 5 || memoryStim.length)) {
                         mediaTitleY = drawUddipokRecap(slide);
                     }
+                    // answer slide of a ক / খ question (no recap box above it): heading = CQ number, yellow sub-heading = the question
+                    // (templates with a CQ format: the number is the tag, so the question is the yellow sub-heading and there is no heading bar)
+                    let mediaSub = '', headEst = 0;
+                    if (!rowTextT && memorySubQ) rowTextT = memorySubQ;   // continuation of the same answer: repeat its question
+                    if (rowTextT && SUBQ_RE.test(rowTextT)) {
+                        if (CQF) { mediaSub = rowTextT; memorySubQ = rowTextT; rowTextT = ''; }
+                        else if (mediaTitleY === tY && cqNumHeading()) { mediaSub = rowTextT; memorySubQ = rowTextT; rowTextT = cqNumHeading(); }
+                        else if (mediaTitleY > tY) { mediaSub = rowTextT; memorySubQ = rowTextT; rowTextT = ''; }   // recap box above: the question is the yellow sub-heading under it
+                    }
+                    const ghAnswer = mediaTitleY > tY;   // a গ / ঘ answer: the uddipok recap sits above the question
+                    cqAnsHead = mediaSub ? { sub: mediaSub, num: (CQF || ghAnswer) ? '' : rowTextT, gh: ghAnswer } : null;
                     if (rowTextT) {
                         let titleEst = estHeight(rowTextT, tW, tSz, 1.2, false);
+                        headEst = titleEst;
                         slide.addText(rowTextT, {
                             x: tX, y: mediaTitleY, w: tW, h: titleEst,
                             fontSize: tSz, fontFace: HEAD_FACE, color: HEAD_COLOR, bold: true,
@@ -4982,9 +5463,48 @@
                         });
                         if (mediaTitleY > tY) mediaBodyY = mediaTitleY + titleEst + 0.12;
                     }
+                    if (mediaSub) {
+                        const subSz = CQ_SUB_SZ, subEst = cqSubH(mediaSub, bW);
+                        const subY = ghAnswer ? mediaTitleY : (CQF ? CQF.scenario.y : Math.max(bY, tY + headEst * 1.1 + 0.13));
+                        slide.addText(mediaSub, { x: bX, y: subY, w: bW, h: subEst, fontSize: subSz, fontFace: 'Kalpurush', color: (CQF && CQF.questions.color) || SUBQ_COLOR, bold: true, valign: 'top', lineSpacingMultiple: 1.2, wrap: true });
+                        mediaBodyY = subY + subEst + CQ_SUB_GAP;
+                    }
                     if (cqIsImage) {
                         let match = decodedCQBody.match(/___IMAGE:([\s\S]*)___/);
-                        if (match) renderImageBlock(slide, match[1], mediaBodyY, Math.max(1.2, slideBottomLimit - mediaBodyY));
+                        let paired = false;
+                        // PICTURE + TEXT SIDE BY SIDE: an answer picture is shown together with the answer text that follows it (text left, picture right)
+                        // instead of alone on a slide. If the text is longer than the picture's slide, the rest continues on the next slide(s).
+                        if (match && canSideBySide(match[1])) {
+                            const curInfo = cqRowInfo(inputCQ[i]);
+                            const nxInfo = (i + 1 < inputCQ.length) ? cqRowInfo(inputCQ[i + 1]) : null;
+                            if (nxInfo && nxInfo.kind === 'text' && cqSameAnswer(curInfo, nxInfo) && nxInfo.body.trim()) {
+                                let restLines = nxInfo.body.replace(/<br\s*\/?>/gi, '\n').split('\n').map(s => s.trim()).filter(Boolean);
+                                const res = placeTextWithImage(slide, restLines, match[1], mediaBodyY, slideBottomLimit, bSzMax, false, true);
+                                restLines = res.restLines;
+                                while (restLines.length) {
+                                    const sl = createBaseSlide(); if (CQF) drawCQTag(sl);
+                                    const y0 = cqAnsHead ? Math.max(bY, drawCqAnsHead(sl, cqAnsHead)) : bY;
+                                    const sp2 = fitLinesToHeight(restLines, bW, bSzMax, slideBottomLimit - y0);
+                                    sl.addText(sp2.fit.map(t => ({ text: t, options: { fontSize: bSzMax, fontFace: 'Kalpurush', color: BODY_COLOR, breakLine: true, lineSpacingMultiple: 1.3 } })),
+                                        { x: bX, y: y0, w: bW, h: Math.max(0.4, slideBottomLimit - y0), align: 'left', valign: 'top', wrap: true });
+                                    restLines = sp2.rest;
+                                }
+                                i++;   // the text row was drawn together with this picture
+                                paired = true;
+                            } else if (nxInfo && nxInfo.kind === 'math' && nxInfo.d.isMathJson && cqSameAnswer(curInfo, nxInfo)) {
+                                // the following answer text contains equations: same layout, if it fits beside the picture on this slide
+                                const mmj = nxInfo.d.rawBodyCol.match(/___MATHJSON:([A-Za-z0-9+/=]+)___/);
+                                const md = mmj ? decodeMathJsonPayload(mmj[1]) : null;
+                                const fi = fitImage(match[1], Math.max(1.2, slideBottomLimit - mediaBodyY));
+                                const tw = bW - fi.w - 0.2, mh = md ? inlineMathH(md, bSzMax, 0.94 * tw) : 0;
+                                if (md && mediaBodyY + Math.max(mh, fi.h) <= slideBottomLimit) {
+                                    renderInlineMathTextBox(slide, md, mediaBodyY, bSzMax, tw);
+                                    slide.addImage({ data: match[1], x: bX + bW - fi.w, y: mediaBodyY, w: fi.w, h: fi.h });
+                                    i++; paired = true;
+                                }
+                            }
+                        }
+                        if (match && !paired) renderImageBlock(slide, match[1], mediaBodyY, Math.max(1.2, slideBottomLimit - mediaBodyY), true);   // lone picture: centred
                     } else if (cqIsTable) {
                         let match = decodedCQBody.match(/___TABLE:([\s\S]*)___/);
                         if (match) {
@@ -5001,9 +5521,10 @@
                                 const cqTitleH = rowTextT ? estHeight(rowTextT, tW, tSz, 1.2, false) : 0;
                                 // long answers are split over as many slides as they need (same heading on each)
                                 const mjAll = decodeMathJsonPayload(match[1]);
-                                const mjLines = (Array.isArray(mjAll.lines) ? mjAll.lines : []).filter(l => Array.isArray(l) && l.length);
-                                const mjH = mjLines.map(l => mathLineH(l, bSzMax, bW));
-                                let y0 = rowTextT ? Math.max(bY, mediaTitleY + cqTitleH + 0.12) : bY, sl = slide, k = 0;
+                                let y0 = mediaSub ? Math.max(bY, mediaBodyY) : (rowTextT ? Math.max(bY, mediaTitleY + cqTitleH + 0.12) : bY), sl = slide, k = 0;
+                                // a paragraph taller than the slide's free space is cut at sentence ends (it used to be placed whole and ran off the slide)
+                                const mjLines = expandTallMathLines((Array.isArray(mjAll.lines) ? mjAll.lines : []).filter(l => Array.isArray(l) && l.length), bW - 0.2, bSzMax, Math.max(1.0, slideBottomLimit - y0));
+                                const mjH = mjLines.map(l => mathLineH(l, bSzMax, (bW - 0.2) * 0.94));
                                 while (k < mjLines.length) {
                                     let acc = 0.1, n = 0;
                                     while (k + n < mjLines.length && (n === 0 || y0 + acc + mjH[k + n] <= slideBottomLimit)) { acc += mjH[k + n]; n++; }
@@ -5013,7 +5534,8 @@
                                         sl = createBaseSlide();
                                         if (CQF) { cqCtx = true; drawCQTag(sl); }
                                         y0 = bY;
-                                        if (rowTextT) {
+                                        if (cqAnsHead) { y0 = Math.max(bY, drawCqAnsHead(sl, cqAnsHead)); }   // the same number + yellow question on every page of the answer
+                                        else if (rowTextT) {
                                             const tH2 = estHeight(rowTextT, tW, tSz, 1.2, false);
                                             sl.addText(rowTextT, { x: tX, y: tY, w: tW, h: tH2, fontSize: tSz, fontFace: HEAD_FACE, color: HEAD_COLOR, bold: true, valign: 'top', lineSpacingMultiple: 1.2 });
                                             y0 = Math.max(bY, tY + tH2 + 0.12);
@@ -5026,7 +5548,7 @@
                             if (match) renderMathBlock(slide, match[1], mediaBodyY);
                         }
                     }
-                    cqCtx = false;
+                    cqCtx = false; cqAnsHead = null;
                     processedCount++;
                     setProgress(10 + (processedCount / totalSlidesToProcess) * 80, `Formatting CQ Media...`);
                     await sleep(5);
@@ -5077,6 +5599,8 @@
                     }
 
                     if (localUddipok.length > 5) memoryUddipok = localUddipok;
+                    memoryStim = [];   // set again below when this uddipok has a picture / table
+                    memorySubQ = ''; memoryRecapPlan = null;
 
                     if (localQA) {
                         localQA = localQA.replace(/([^\n])\s*(ক\.|খ\.|গ\.|ঘ\.|ক\)|খ\)|গ\)|ঘ\)|[(]ক[)]|[(]খ[)]|[(]গ[)]|[(]ঘ[)])/g, '$1\n$2');
@@ -5098,10 +5622,11 @@
                             const b2 = decodeRowBody((c2[1] || '').replace(/\\n/g, '\n').trim());
                             if ((b2.isImage || b2.isTable) && /^\s*(?:CQ\s*-\s*[০-৯\d]+|প্রশ্ন\s*[-–—.]?\s*[০-৯\d]+)\s*$/i.test(t2)) { upMedia.push(b2); jj++; } else break;
                         }
+                        if (upMedia.length) { memoryStim = upMedia.slice(); if (localUddipok.length <= 5) memoryUddipok = ''; }
                         let scText = memoryUddipok.replace(/\\n/g, '\n').trim().replace(/\n{3,}/g, '\n\n');
                         // The board tag ("[ঢা. বো. ২৫]") is not part of the uddipok: it becomes a small tag like on the MCQ slides.
                         let boardTag = '';
-                        { const bm = scText.match(/(?:^|\s)(\[[^\]\n]{2,40}\])\s*$/) || scText.match(/^\s*(\[[^\]\n]{2,40}\])/);
+                        { const bm = scText.match(/(?:^|\s)(\[[^\[\]\n]{2,40}\])\s*$/) || scText.match(/^\s*(\[[^\[\]\n]{2,40}\])/);
                           if (bm) { boardTag = bm[1].trim(); scText = scText.replace(bm[1], '').replace(/[ \t]+\n/g, '\n').trim(); memoryUddipok = scText; } }
                         const BD = (TPL.profile.mcq && TPL.profile.mcq.board) || { right: S.x + S.w, gap: 0.13, minW: 1.2, h: 0.288, fill: 'FFC000', color: '000000', size: 12, bold: true };
                         const bdW = boardTag ? Math.min(S.w / 2, Math.max(BD.minW, boardTag.length * 0.1 + 0.25)) : 0;
@@ -5112,52 +5637,63 @@
                         const pad = 0.16, minSz = CQF.minSize || 13;
                         const drawQuestions = (sl, y0, sz) => sl.addText(qLines.map(l => ({ text: l, options: { breakLine: true } })), { x: S.x, y: y0, w: S.w, h: Math.max(0.4, slideBottomLimit - y0), fontSize: sz, color: Q.color, bold: Q.bold !== false, fontFace: 'Kalpurush', align: 'left', valign: 'top', lineSpacingMultiple: Q.lineSpacing, wrap: true });
                         const drawScenario = (sl, scSz, scH) => sl.addText(scText, { shape: ROUND_BOX, x: S.x, y: S.y, w: S.w, h: scH, fill: { color: S.fill }, color: S.color, fontSize: scSz, bold: S.bold !== false, fontFace: 'Kalpurush', align: 'left', valign: 'top', margin: [6, 11, 6, 11], lineSpacingMultiple: 1.0, wrap: true });
-                        if (!upMedia.length) {
-                            let qSz = Q.size, scSz = S.size, scH = 0.6, qH = 0;
+                        {
+                            // One slide: the dark uddipok box holds the stimulus text AND its picture / table (thumbnail size, below the text,
+                            // above ক খ গ ঘ); the board tag and the questions follow below the box.
+                            const innerW = S.w - 2 * pad;
+                            let stim = { items: [], h: 0 };
+                            if (upMedia.length) {
+                                const szMin = Math.min(S.size, minSz);
+                                const hMin = scText ? Math.max(0.6, estHeight(scText, innerW, szMin, 1.0, true) + 0.12) : 0;
+                                const qMin = qText ? estHeight(qText, S.w, minSz, Q.lineSpacing, false) : 0;
+                                stim = pickStimScale(upMedia, innerW, S.y + hMin + Q.gap + (boardTag ? bdH + BD.gap : 0) + (qText ? Q.gap : 0) + qMin, slideBottomLimit);
+                            }
+                            let qSz = Q.size, scSz = S.size, textH = 0.6, scH = 0.6, qH = 0;
                             for (qSz = Q.size; qSz >= minSz; qSz--) {
                                 scSz = Math.min(S.size, qSz);
-                                scH = scText ? Math.max(0.6, estHeight(scText, S.w - 2 * pad, scSz, 1.0, true) + 0.12) : 0;
+                                textH = scText ? Math.max(0.6, estHeight(scText, innerW, scSz, 1.0, true) + 0.12) : 0;
+                                scH = (scText || stim.items.length) ? textH + stim.h : 0;
                                 qH = qText ? estHeight(qText, S.w, qSz, Q.lineSpacing, false) : 0;
-                                if (S.y + scH + (scText ? Q.gap : 0) + (boardTag ? bdH + BD.gap : 0) + (qText ? Q.gap : 0) + qH <= slideBottomLimit) break;
+                                if (S.y + scH + (scH ? Q.gap : 0) + (boardTag ? bdH + BD.gap : 0) + (qText ? Q.gap : 0) + qH <= slideBottomLimit) break;
                             }
                             qSz = Math.max(qSz, minSz);
-                            if (scText) drawScenario(slide, scSz, scH);
-                            let yy = S.y + scH + (scText ? Q.gap : 0);
+                            if (scText || stim.items.length) drawScenario(slide, scSz, scH);
+                            if (stim.items.length) { drawStim(slide, stim, S.x + pad, S.y + textH, innerW); i = jj - 1; }
+                            let yy = S.y + scH + (scH ? Q.gap : 0);
                             if (boardTag) { drawBoard(slide, yy); yy += bdH + BD.gap; }
                             if (qText) drawQuestions(slide, yy, qSz);
-                        } else {
-                            // slide 1: the complete uddipok
-                            const scSz = Math.min(S.size, 18);
-                            const scH = scText ? Math.max(0.6, estHeight(scText, S.w - 2 * pad, scSz, 1.0, true) + 0.12) : 0;
-                            if (scText) drawScenario(slide, scSz, scH);
-                            let mediaY = S.y + scH + (scText ? 0.15 : 0);
-                            if (boardTag) { drawBoard(slide, mediaY); mediaY += bdH + BD.gap; }
-                            for (let m = 0; m < upMedia.length; m++) {
-                                let sl = slide;
-                                if (m > 0) { sl = createBaseSlide(); drawCQTag(sl); mediaY = S.y; }
-                                const mb = upMedia[m];
-                                if (mb.isImage) {
-                                    const mm = mb.rawBodyCol.match(/___IMAGE:([\s\S]*)___/);
-                                    if (mm) renderImageBlock(sl, mm[1], mediaY, Math.max(1.2, slideBottomLimit - mediaY));
-                                } else {
-                                    const mm = mb.rawBodyCol.match(/___TABLE:([\s\S]*)___/);
-                                    if (mm) { try { const tp = normalizeTablePayload(JSON.parse(mm[1])); curBar = ''; renderTableBlock(sl, tp.rows, mediaY, '', tp.headerBold, 18); } catch (err) { log('❌ CQ table rendering error: ' + err.message, 'err'); } }
-                                }
-                            }
-                            // next slide: the questions
-                            if (qText) {
-                                const sl2 = createBaseSlide(); drawCQTag(sl2);
-                                let qSz = Q.size;
-                                while (qSz > minSz && S.y + estHeight(qText, S.w, qSz, Q.lineSpacing, false) > slideBottomLimit) qSz--;
-                                drawQuestions(sl2, S.y, qSz);
-                            }
-                            i = jj - 1;
                         }
                         cqCtx = false;
                         processedCount++;
                         setProgress(10 + (processedCount / totalSlidesToProcess) * 80, 'Formatting CQ...');
                         await sleep(5);
                         continue;
+                    }
+
+                    // Board tag ("[ঢাকা বোর্ড ২০১৯]"): not part of the scenario text; drawn as the small orange tag (same as the MCQ board tag).
+                    let cqBoard = '';
+                    { const sc0 = memoryUddipok.replace(/\\n/g, '\n');
+                      const bm = sc0.match(/^\s*(\[[^\[\]\n]{2,40}\])/) || sc0.match(/(?:^|\s)(\[[^\[\]\n]{2,40}\])\s*$/);
+                      if (bm) { cqBoard = bm[1].replace(/^\[|\]$/g, '').trim(); memoryUddipok = sc0.replace(bm[1], '').replace(/[ \t]+\n/g, '\n').replace(/^\s+/, '').trim(); } }
+                    const cqBdW = cqBoard ? Math.min(bW, Math.max(1.6, cqBoard.length * 0.13 + 0.6)) : 0;
+                    const cqBdH = cqBoard ? 0.38 : 0;
+                    const cqBdGap = cqBoard ? 0.13 : 0;
+
+                    // Picture / table of the uddipok: the media rows that directly follow this scenario row. They are drawn INSIDE the scenario box, above ক খ গ ঘ.
+                    const plainMedia = []; let pj = i + 1;
+                    while (pj < inputCQ.length) {
+                        const c2 = inputCQ[pj].split('\t');
+                        const t2 = (c2[0] || '').replace(/\\n/g, '\n').replace(/(?:^|\s)__T\d+__(?=\s|$)/g, ' ').trim();
+                        const b2 = decodeRowBody((c2[1] || '').replace(/\\n/g, '\n').trim());
+                        if ((b2.isImage || b2.isTable) && /^\s*(?:CQ\s*-\s*[০-৯\d]+|প্রশ্ন\s*[-–—.]?\s*[০-৯\d]+)\s*$/i.test(t2)) { plainMedia.push(b2); pj++; } else break;
+                    }
+                    let stim = { items: [], h: 0 };
+                    if (plainMedia.length) {
+                        memoryStim = plainMedia.slice();
+                        const sc0 = memoryUddipok.replace(/\\n/g, '\n').trim().replace(/\n{3,}/g, '\n\n');
+                        const minBoxH = Math.max(0.65, estHeight(memoryTitle + "\n" + sc0, bW - 0.4, bSzMin, 1.3, true));
+                        const minQA = estHeight(localQA, bW, bSzMin, 1.3, false);
+                        stim = pickStimScale(plainMedia, bW - 0.4, RECAP_Y + minBoxH + 0.13 + cqBdH + cqBdGap + minQA, slideBottomLimit);
                     }
 
                     let activeSize = bSzMax;
@@ -5169,7 +5705,7 @@
                         let uddipokCleanTemp = memoryUddipok.replace(/\\n/g, '\n').trim().replace(/\n{3,}/g, '\n\n');
                         let uddipokEst = estHeight(memoryTitle + "\n" + uddipokCleanTemp, bW - 0.4, s, 1.3, true);
                         finalBoxH = Math.max(0.65, uddipokEst);
-                        let startY = RECAP_Y + finalBoxH + 0.13;
+                        let startY = RECAP_Y + finalBoxH + stim.h + 0.13 + cqBdH + cqBdGap;
                         let qaEst = estHeight(localQA, bW, s, 1.3, false);
                         
                         if(startY + qaEst <= slideBottomLimit) { 
@@ -5195,9 +5731,19 @@
                         { text: memoryTitle, options: { color: "FFC000", bold: true, fontSize: activeSize, breakLine: true } },
                         { text: uddipokClean, options: { color: "FFFFFF", fontSize: activeSize, lineSpacingMultiple: activeSpacing } } 
                     ], {
-                        shape: ROUND_BOX, fill: { color: "222222" }, x: bX, y: RECAP_Y, w: bW, h: finalBoxH, 
+                        shape: ROUND_BOX, fill: { color: "222222" }, x: bX, y: RECAP_Y, w: bW, h: finalBoxH + stim.h,
                         align: 'left', valign: 'top', margin: 10, fontFace: "Kalpurush", wrap: true
-                    }); 
+                    });
+                    // the uddipok's picture / table sits INSIDE this box, under the stimulus text and above ক খ গ ঘ
+                    if (stim.items.length) { drawStim(slide, stim, bX + 0.2, RECAP_Y + finalBoxH, bW - 0.4); i = pj - 1; }
+
+                    if (cqBoard) {
+                        slide.addText(cqBoard, {
+                            shape: ROUND_BOX, fill: { color: "FFA500" }, color: "000000",
+                            x: bX + bW - cqBdW, y: RECAP_Y + finalBoxH + stim.h + 0.13, w: cqBdW, h: cqBdH,
+                            align: "center", valign: "middle", fontSize: 12, fontFace: "Kalpurush", bold: true, margin: [4, 8, 4, 8]
+                        });
+                    }
 
                     if (localQA.trim().length > 0) {
                         let qaTextItems = [];
@@ -5211,9 +5757,9 @@
                             }
                         });
 
-                        let startY = RECAP_Y + finalBoxH + 0.13;
+                        let startY = RECAP_Y + finalBoxH + stim.h + 0.13 + cqBdH + cqBdGap;
                         let availHeight = Math.max(0.4, slideBottomLimit - startY);
-                        
+
                         slide.addText(qaTextItems, {
                             x: bX, y: startY, w: bW, h: availHeight, 
                             fontFace: "Kalpurush", align: 'left', valign: 'top', lineSpacingMultiple: activeSpacing, wrap: true
@@ -5230,53 +5776,51 @@
                     let hasGh_marker = hasG_marker || !!fullText.match(/(?:^|\s)["'“”‘’]*(?:\(ঘ\)|ঘ[.)])\s/);
                     let hasK_Kh = !!fullText.match(/(?:^|\s)["'“”‘’]*(?:\(ক\)|ক[.)])\s/) || !!fullText.match(/(?:^|\s)["'“”‘’]*(?:\(খ\)|খ[.)])\s/);
 
-                    if (hasGh_marker && !hasK_Kh && memoryUddipok.trim().length >= 5) {
+                    if (hasGh_marker && !hasK_Kh && (memoryUddipok.trim().length >= 5 || memoryStim.length)) {
                         if (CQF) drawCQTag(slide);
                         let gGhFullText = fullText.replace(/([^\n])\s*(খ\.|গ\.|ঘ\.|[(]খ[)]|[(]গ[)]|[(]ঘ[)])/g, '$1\n$2');
                         gGhFullText = gGhFullText.split('\n').map(l => l.trim()).filter(l => l.length > 0).join('\n');
                         let uddipokClean = memoryUddipok.replace(/\\n/g, '\n').trim().replace(/\n{3,}/g, '\n\n');
 
-                        let activeSize = bSzMax;
-                        let finalBoxH = 0.5;
+                        // The uddipok recap (text + its picture / table) is the part that gives way: it shrinks as much as needed (down to 6 pt).
+                        // The yellow question and the white answer keep their normal size: if the answer still does not fit under the smallest recap,
+                        // it continues on the next slide (same recap, same question) instead of being shrunk.
+                        const R = planRecap((CQF ? '' : memoryTitle + "\n") + uddipokClean, () => estHeight(gGhFullText, bW, bSzMax, 1.3, false));
+                        const finalBoxH = R.textH, gStim = R.stim, recapFont = R.rf;
+                        const gStartY = RECAP_Y + finalBoxH + gStim.h + 0.13;
+                        const gAvail = slideBottomLimit - gStartY;
 
-                        for(let s = bSzMax; s >= Math.min(bSzMin, 18); s--) {
-                            let uddipokEst = estHeight((CQF ? '' : memoryTitle + "\n") + uddipokClean, bW - 0.4, 12, 1.3, true);
-                            finalBoxH = Math.max(0.5, uddipokEst);
-                            let startY = RECAP_Y + finalBoxH + 0.13;
-                            let qaEst = estHeight(gGhFullText, bW, s, 1.3, false);
-                            
-                            if(startY + qaEst <= slideBottomLimit) { activeSize = s; break; }
-                            activeSize = s;
-                        }
+                        const qIsLine = l => /^["'“”‘’\s]*(গ|ঘ)[.)\s]/.test(l.trim());
+                        const gLines = gGhFullText.split('\n');
+                        const gQIdx = gLines.findIndex(qIsLine);
+                        const gQ = gQIdx >= 0 ? gLines[gQIdx].trim() : '';
+                        const gAnsLines = gLines.filter((l, ix) => ix !== gQIdx).map(l => l.trim()).filter(Boolean);
+                        // the yellow question is its OWN text box (same as on every other CQ answer slide); the answer starts CQ_SUB_GAP below it
+                        const gQH = gQ ? cqSubH(gQ, bW) : 0;
+                        const gAnsY = gStartY + (gQ ? gQH + CQ_SUB_GAP : 0);
+                        const gAnsAvail = slideBottomLimit - gAnsY;
+                        // answer pages: as many lines as fit at the normal size; a long paragraph is cut at a sentence end and continues on the next slide
+                        const gPages = []; let gRest = gAnsLines.slice();
+                        while (gRest.length) { const spg = fitLinesToHeight(gRest, bW, bSzMax, gAnsAvail); if (!spg.fit.length) break; gPages.push(spg.fit); gRest = spg.rest; }
+                        if (!gPages.length) gPages.push([]);
 
-                        slide.addText([
-                            ...(CQF ? [] : [{ text: memoryTitle, options: { color: "FFC000", bold: true, fontSize: 12, breakLine: true } }]),
-                            { text: uddipokClean, options: { color: "FFFFFF", fontSize: 12, lineSpacingMultiple: 1.3 } }
-                        ], {
-                            shape: ROUND_BOX, fill: { color: "222222" }, x: bX, y: RECAP_Y, w: bW, h: finalBoxH,  
-                            align: 'left', valign: 'top', margin: 10, fontFace: "Kalpurush", wrap: true
-                        }); 
+                        gPages.forEach((pageLines, pgi) => {
+                            const sl = pgi === 0 ? slide : createBaseSlide();
+                            if (pgi > 0 && CQF) drawCQTag(sl);
 
-                        let qaTextItems = [];
-                        let hasColoredFirstQuestion = false; 
-                        gGhFullText.split('\n').forEach(line => {
-                            let cleanLine = line.trim();
-                            if (!cleanLine) return;
-                            if (!hasColoredFirstQuestion && cleanLine.match(/^["'“”‘’\s]*(গ|ঘ)[.)\s]/)) {
-                                qaTextItems.push({ text: cleanLine, options: { color: "FFC000", bold: true, fontSize: activeSize, breakLine: true } });
-                                hasColoredFirstQuestion = true; 
-                            } else {
-                                qaTextItems.push({ text: cleanLine, options: { color: "FFFFFF", bold: false, fontSize: activeSize, breakLine: true } });
-                            }
+                            sl.addText([
+                                ...(CQF ? [] : [{ text: memoryTitle, options: { color: "FFC000", bold: true, fontSize: recapFont, breakLine: true } }]),
+                                { text: uddipokClean, options: { color: "FFFFFF", fontSize: recapFont, lineSpacingMultiple: 1.3 } }
+                            ], {
+                                shape: ROUND_BOX, fill: { color: "222222" }, x: bX, y: RECAP_Y, w: bW, h: finalBoxH + gStim.h,
+                                align: 'left', valign: 'top', margin: 10, fontFace: "Kalpurush", wrap: true
+                            });
+                            if (gStim.items.length) drawStim(sl, gStim, bX + 0.2, RECAP_Y + finalBoxH, bW - 0.4);   // the uddipok's picture / table, repeated inside the recap box
+
+                            if (gQ) sl.addText(gQ, { x: bX, y: gStartY, w: bW, h: gQH, fontSize: CQ_SUB_SZ, fontFace: 'Kalpurush', color: (CQF && CQF.questions.color) || SUBQ_COLOR, bold: true, valign: 'top', lineSpacingMultiple: 1.2, wrap: true });
+                            if (pageLines.length) sl.addText(pageLines.map(t => ({ text: t, options: { fontSize: bSzMax, fontFace: 'Kalpurush', color: 'FFFFFF', breakLine: true, lineSpacingMultiple: 1.3 } })),
+                                { x: bX, y: gAnsY, w: bW, h: Math.max(0.4, gAnsAvail), align: 'left', valign: 'top', wrap: true });
                         });
-
-                        let startY = RECAP_Y + finalBoxH + 0.13;
-                        let availHeight = Math.max(0.4, slideBottomLimit - startY);
-
-                        slide.addText(qaTextItems, {
-                            x: bX, y: startY, w: bW, h: availHeight, 
-                            fontFace: "Kalpurush", align: 'left', valign: 'top', lineSpacingMultiple: 1.3, wrap: true
-                        }); 
 
                     } else {
                         let titleClean = rowTextT.replace(/\\n/g, '\n').trim();
@@ -5313,13 +5857,28 @@
                             titleClean = "";
                         }
                         
+                        // CQ answer: the CQ NUMBER is the heading (in templates with a CQ format it is the tag at the top-left, no heading bar),
+                        // the ক/খ/গ/ঘ question is the yellow sub-heading, then the answer.
+                        if (!titleClean && memorySubQ && bodyClean) titleClean = memorySubQ;   // continuation of the same answer: repeat its question
+                        let subQ = '';
+                        if (titleClean && SUBQ_RE.test(titleClean)) {
+                            memorySubQ = titleClean;
+                            if (CQF) { subQ = titleClean; titleClean = ''; }
+                            else if (cqNumHeading()) { subQ = titleClean; titleClean = cqNumHeading(); }
+                        }
+                        const subSz = CQ_SUB_SZ;
+                        const subColor = (CQF && CQF.questions.color) || SUBQ_COLOR;
+
                         let activeSize = bSzMax;
                         let dynBY = bY;
-                        let titleEst = 0;
+                        let titleEst = 0, subEst = 0, subY = bY;
 
                         for(let s = bSzMax; s >= bSzMin; s--) {
-                            titleEst = estHeight(titleClean, tW, tSz, 1.2, false) * 1.1; 
-                            dynBY = titleClean ? Math.max(bY, tY + titleEst + 0.13) : bY;
+                            titleEst = estHeight(titleClean, tW, tSz, 1.2, false) * 1.1;
+                            const afterHead = titleClean ? Math.max(bY, tY + titleEst + 0.13) : ((CQF && subQ) ? CQF.scenario.y : bY);
+                            subEst = subQ ? cqSubH(subQ, bW) : 0;
+                            subY = afterHead;
+                            dynBY = subQ ? subY + subEst + CQ_SUB_GAP : afterHead;
                             let bEst = estHeight(bodyClean, bW, s, 1.3, false);
                             if(dynBY + bEst <= slideBottomLimit) { activeSize = s; break; }
                             activeSize = s;
@@ -5329,7 +5888,13 @@
                             slide.addText(titleClean, {
                                 x: tX, y: tY, w: tW, h: titleEst, fontSize: tSz, fontFace: HEAD_FACE, color: HEAD_COLOR, bold: true,
                                 valign: 'top', lineSpacingMultiple: 1.2
-                            }); 
+                            });
+                        }
+                        if (subQ) {
+                            slide.addText(subQ, {
+                                x: bX, y: subY, w: bW, h: subEst, fontSize: subSz, fontFace: 'Kalpurush', color: subColor, bold: true,
+                                valign: 'top', lineSpacingMultiple: 1.2, wrap: true
+                            });
                         }
 
                         if (bodyClean) {
@@ -5342,10 +5907,10 @@
 
                             let availHeight = Math.max(0.4, slideBottomLimit - dynBY);
 
-                            slide.addText(textItems, {
-                                x: bX, y: dynBY, w: bW, h: availHeight, 
+                            slide.addText(textItems, Object.assign({
+                                x: bX, y: dynBY, w: bW, h: availHeight,
                                 align: 'left', valign: 'top', bullet: { type: 'bull', code: '2022' }, wrap: true
-                            }); 
+                            }, {}));   // standard 0.10" inset, the same as the yellow question above it and as every normal slide
                         }
                     }
                 }
@@ -5654,17 +6219,19 @@
             let outName = 'Master_Unified_Slides.pptx';
             if (TPL) {
                 setProgress(97, 'Placing slides into the template…');
-                const chapterName = (document.getElementById('chapterName').value || '').trim()
-                    || chapterNameFromFilename(uploadedDocxFile ? uploadedDocxFile.name : '') || 'Chapter';
+                const chapterName = SHEET_MODE ? SHEET_COVER : ((document.getElementById('chapterName').value || '').trim()
+                    || chapterNameFromFilename(uploadedDocxFile ? uploadedDocxFile.name : '') || 'Chapter');
                 const jid = TPL.profile.identity ? getJuniorIdentity() : null;
                 if (TPL.profile.identity && !jid) log('⚠ Junior: class/subject not found in the file name (expected "Class, Subject, Chapter.docx") – the cover keeps the template text.', 'warn');
-                generatedBlob = await graftIntoTemplate(generatedBlob, TPL, chapterName, log, mcqSlideNumbers, jid);
+                generatedBlob = await graftIntoTemplate(generatedBlob, TPL, chapterName, log, mcqSlideNumbers, jid, ONE_SHOT);
             }
             if (uploadedDocxFile) outName = uploadedDocxFile.name.replace(/\.docx?$/i, '') + '.pptx';
+            if (BATCH_MODE && BATCH_OUT_NAME) outName = BATCH_OUT_NAME;
 
             setProgress(100, 'Done!');
             log(`✅ Compilation complete! Content slides: ${totalSlidesToProcess}` + (TPL ? ' (+ cover and ending from the template)' : ''), 'ok');
-            
+            if (BATCH_MODE) return true;
+
             document.getElementById('resultSection').classList.add('visible');
             
             document.getElementById('downloadBtn').onclick = () => {
@@ -5678,13 +6245,693 @@
 
         } catch (e) {
             log('❌ Error: ' + e.message, 'err');
-            alert("Error generating slides: " + e.message);
+            LAST_JOB_ERROR = 'Generating: ' + e.message;
+            if (!BATCH_MODE) alert("Error generating slides: " + e.message);
+            return false;
         } finally {
             genBtn.disabled = false;
             genBtn.style.opacity = '1';
         }
     }
+
+    // =====================================================================
+    //  BATCH MODE (Senior segment only) – one subject + one template, many chapter DOCX files,
+    //  one PPTX per file. Each file runs through the SAME parse + generate functions as the single-file
+    //  workflow, strictly one after the other, so nothing is shared between chapters.
+    // =====================================================================
+    let batchItems = [], batchRunning = false, batchSeq = 0;
+    const BENG_DIGITS = '০১২৩৪৫৬৭৮৯';
+    const decXml = s => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+
+    // The document header reads  "<subject> <paper> ▶ <label> <number> ▶ <chapter name>"
+    // (e.g. "অর্থনীতি প্রথম পত্র ▶ অধ্যায় ০১ ▶ মৌলিক অর্থনৈতিক সমস্যা এবং এর সমাধান"). Text is taken as written, so the language is kept.
+    function parseHeaderText(txt) {
+        const parts = String(txt).replace(/[​-‍﻿]/g, '').split(/[▶►▸‣❯»]/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+        if (parts.length < 3) return null;
+        const prefix = parts[0], chap = parts[1], name = parts[2];
+        const m = chap.match(/^(.*?)\s*([0-9০-৯]+)$/);
+        return { prefix, chapterLabel: m ? m[1].trim() : '', chapterNo: m ? m[2] : '', chapterTitle: name };
+    }
+    async function readDocxHeaderMeta(file) {
+        const zip = await JSZip.loadAsync(await file.arrayBuffer());
+        const docXml = await zip.file('word/document.xml').async('string');
+        const rels = await zip.file('word/_rels/document.xml.rels').async('string');
+        const relMap = {}; for (const m of rels.matchAll(/<Relationship\b([^>]*?)\/?>/g)) { const a = Object.fromEntries([...m[1].matchAll(/(\w+)="([^"]*)"/g)].map(x => [x[1], x[2]])); if (a.Id) relMap[a.Id] = a.Target; }
+        const order = [];   // header parts in the order: default, first-page, even, then any other
+        for (const t of ['default', 'first', 'even']) for (const m of docXml.matchAll(/<w:headerReference\b[^>]*>/g)) {
+            if (new RegExp('w:type="' + t + '"').test(m[0])) { const id = (m[0].match(/r:id="([^"]+)"/) || [])[1]; if (id && relMap[id]) order.push('word/' + relMap[id].replace(/^\/?(word\/)?/, '')); }
+        }
+        Object.keys(zip.files).filter(n => /^word\/header\d*\.xml$/.test(n)).forEach(n => order.push(n));
+        const seen = new Set();
+        for (const p of order) {
+            if (seen.has(p) || !zip.file(p)) continue; seen.add(p);
+            const x = await zip.file(p).async('string');
+            const txt = decXml([...x.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map(m => m[1]).join(''));
+            const r = parseHeaderText(txt);
+            if (r) return Object.assign(r, { source: p.replace('word/', '') });
+        }
+        return null;
+    }
+    const safeFileName = s => String(s).replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
+    function itemFromMeta(it, meta) {
+        it.meta = meta;
+        it.coverName = (meta.chapterNo ? (meta.chapterLabel ? meta.chapterLabel + ' ' : '') + meta.chapterNo + ': ' : '') + meta.chapterTitle;
+        it.baseName = safeFileName([meta.prefix, (meta.chapterNo ? (meta.chapterLabel ? meta.chapterLabel + ' ' : '') + meta.chapterNo : ''), meta.chapterTitle].filter(Boolean).join('_'));
+    }
+    function assignOutNames() {   // unique output names inside the batch
+        const used = new Map();
+        for (const it of batchItems) {
+            if (!it.baseName) { it.outName = ''; continue; }
+            const k = it.baseName.toLowerCase(), n = (used.get(k) || 0) + 1; used.set(k, n);
+            it.outName = it.baseName + (n > 1 ? '_' + n : '') + '.pptx';
+            it.dup = n > 1;
+        }
+    }
+    async function addBatchFiles(fileList) {
+        const files = [...fileList].filter(f => /\.docx$/i.test(f.name) && !/^~\$/.test(f.name));
+        for (const f of files) {
+            if (batchItems.some(b => b.file.name === f.name && b.file.size === f.size && b.file.lastModified === f.lastModified)) continue;
+            const it = { id: ++batchSeq, file: f, status: 'queued', meta: null, coverName: '', baseName: '', outName: '', error: '', log: '', blob: null, manual: false };
+            try { const meta = await readDocxHeaderMeta(f); if (meta) itemFromMeta(it, meta); else { it.status = 'needsname'; it.error = 'No chapter name found in the document header.'; } }
+            catch (e) { it.status = 'needsname'; it.error = 'Could not read the document header: ' + e.message; }
+            batchItems.push(it);
+        }
+        batchItems.sort((a, b) => (a.file.name).localeCompare(b.file.name, undefined, { numeric: true }));
+        assignOutNames(); renderBatch();
+    }
+    function applyManualName(id) {
+        const it = batchItems.find(x => x.id === id); if (!it) return;
+        const v = k => (document.getElementById('bm_' + k + '_' + id).value || '').trim();
+        const meta = { prefix: v('prefix'), chapterLabel: '', chapterNo: v('no'), chapterTitle: v('title') };
+        if (!meta.chapterTitle) return alert('Type the chapter name.');
+        it.manual = true; it.error = ''; it.status = 'queued'; itemFromMeta(it, meta); assignOutNames(); renderBatch();
+    }
+    function removeBatchItem(id) { if (batchRunning) return; batchItems = batchItems.filter(x => x.id !== id); assignOutNames(); renderBatch(); }
+    function clearBatch() { if (batchRunning) return; batchItems = []; renderBatch(); }
+    function showBatchLog(id) { const it = batchItems.find(x => x.id === id); if (it) { const el = document.getElementById('batchLogBox'); el.style.display = 'block'; el.textContent = '— ' + it.file.name + ' —\n' + (it.log || '(no log yet)'); } }
+
+    function triggerDownload(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500); }
+    function downloadBatchItem(id) { const it = batchItems.find(x => x.id === id); if (it && it.blob) triggerDownload(it.blob, it.outName); }
+    async function downloadBatchZip() {
+        const done = batchItems.filter(x => x.status === 'done' && x.blob);
+        if (!done.length) return alert('No finished decks yet.');
+        const zip = new JSZip();
+        const manifest = ['source DOCX\tgenerated PPTX'];
+        for (const it of done) { zip.file(it.outName, it.blob); manifest.push(it.file.name + '\t' + it.outName); }
+        zip.file('_source_to_output_map.tsv', '﻿' + manifest.join('\n'));
+        const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+        triggerDownload(blob, 'slides_batch_' + done.length + '_decks.zip');
+    }
+
+    const STATUS_TXT = { queued: '⏳ Queued', processing: '⚙ Processing…', done: '✅ Done', failed: '❌ Failed', needsname: '⚠ Needs chapter name' };
+    function renderBatch() {
+        const box = document.getElementById('batchList'); if (!box) return;
+        const cnt = s => batchItems.filter(x => x.status === s).length;
+        const nWarn = batchItems.filter(x => x.status === 'done' && x.warnings && x.warnings.length).length;
+        document.getElementById('batchSummary').textContent = batchItems.length
+            ? `${batchItems.length} file(s) · ✅ ${cnt('done')} done${nWarn ? ' (⚠ ' + nWarn + ' with warnings – check before use)' : ''} · ❌ ${cnt('failed')} failed · ⚠ ${cnt('needsname')} need a name · ⏳ ${cnt('queued')} waiting` : 'No files selected yet.';
+        const esc = escapeHtml;
+        box.innerHTML = batchItems.map(it => {
+            let mid = '';
+            if (it.status === 'needsname') {
+                mid = `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
+                  <input id="bm_prefix_${it.id}" placeholder="Prefix (subject, paper)" value="${esc((it.meta && it.meta.prefix) || '')}" style="flex:2;min-width:150px">
+                  <input id="bm_no_${it.id}" placeholder="Chapter no. (e.g. অধ্যায় ০১)" style="flex:1;min-width:120px">
+                  <input id="bm_title_${it.id}" placeholder="Chapter name" style="flex:3;min-width:180px">
+                  <button class="secondary-btn" onclick="applyManualName(${it.id})">Use this name</button></div>`;
+            }
+            const out = it.outName ? `<div style="font-size:12px;color:var(--accent)">→ ${esc(it.outName)}${it.dup ? ' <span style="color:var(--warning)">(same chapter name as another file – numbered)</span>' : ''}${it.manual ? ' <span style="color:var(--warning)">(name typed by hand)</span>' : ''}</div>` : '';
+            const err = (it.error ? `<div style="font-size:12px;color:#ff6b6b">${esc(it.error)}</div>` : '')
+                + (it.warnings && it.warnings.length ? it.warnings.map(w => `<div style="font-size:12px;color:var(--warning)">${esc(w)}</div>`).join('') : '');
+            const btns = (it.status === 'done' ? `<button class="secondary-btn" onclick="downloadBatchItem(${it.id})">⬇ PPTX</button>` : '')
+                + (it.status === 'failed' ? `<button class="secondary-btn" onclick="retryBatchItem(${it.id})" ${batchRunning ? 'disabled' : ''}>↻ Retry</button>` : '')
+                + (it.log ? `<button class="secondary-btn" onclick="showBatchLog(${it.id})">Log</button>` : '')
+                + `<button class="secondary-btn" onclick="removeBatchItem(${it.id})" ${batchRunning ? 'disabled' : ''}>✕</button>`;
+            return `<div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;background:var(--surface2)">
+              <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+                <div style="min-width:0;flex:1"><div style="font-size:13px;word-break:break-all">📄 ${esc(it.file.name)}</div>${out}${err}</div>
+                <div style="font-size:12px;white-space:nowrap">${STATUS_TXT[it.status]}</div><div style="display:flex;gap:6px">${btns}</div></div>${mid}</div>`;
+        }).join('');
+        const idle = !batchRunning;
+        document.getElementById('batchRunBtn').disabled = !idle || !batchItems.some(x => x.status === 'queued');
+        document.getElementById('batchRetryAllBtn').disabled = !idle || !cnt('failed');
+        document.getElementById('batchZipBtn').disabled = !cnt('done');
+    }
+
+    async function runBatchItem(it) {
+        it.status = 'processing'; it.error = ''; it.blob = null; renderBatch();
+        document.getElementById('logArea').innerHTML = '';
+        BATCH_MODE = true; BATCH_OUT_NAME = it.outName; LAST_JOB_ERROR = ''; LAST_WARNINGS = []; it.warnings = [];
+        ONE_SHOT = inputMode() === 'oneshot';
+        try {
+            uploadedDocxFile = it.file;
+            document.getElementById('chapterName').value = it.coverName;
+            log('📦 Batch file: ' + it.file.name + '  →  ' + it.outName, 'info');
+            if (!await parseUploadedDOCX()) throw new Error(LAST_JOB_ERROR || 'Parsing failed.');
+            generatedBlob = null;
+            if (!await generateUnifiedPPTX() || !generatedBlob) throw new Error(LAST_JOB_ERROR || 'Generation failed.');
+            if (!generatedBlob.size) throw new Error('The generated PPTX is empty.');
+            it.blob = generatedBlob; it.status = 'done'; it.warnings = LAST_WARNINGS.slice();
+        } catch (e) { it.status = 'failed'; it.error = e.message; log('❌ ' + e.message, 'err'); }
+        finally {
+            it.log = document.getElementById('logArea').innerText;
+            BATCH_MODE = false; ONE_SHOT = false; BATCH_OUT_NAME = ''; generatedBlob = null; parsedDocument = null; uploadedDocxFile = null;
+            document.getElementById('rawInputMaster').value = '';
+            renderBatch();
+        }
+    }
+    async function runBatchQueue(statuses) {
+        if (batchRunning) return;
+        if (inputMode() === 'single') return;
+        const sel = document.getElementById('templateSelect');
+        if (!sel.value && !confirm('No template is selected – the decks will be plain dark slides. Continue?')) return;
+        batchRunning = true; renderBatch();
+        document.getElementById('progressSection').classList.add('visible');
+        const todo = batchItems.filter(x => statuses.includes(x.status));
+        let i = 0;
+        for (const it of todo) {
+            i++; setProgress((i - 1) / todo.length * 100, `Batch ${i} of ${todo.length}: ${it.file.name}`);
+            await runBatchItem(it);
+            await sleep(30);
+        }
+        batchRunning = false; setProgress(100, `Batch finished: ${batchItems.filter(x => x.status === 'done').length} done, ${batchItems.filter(x => x.status === 'failed').length} failed.`);
+        renderBatch();
+    }
+    const startBatch = () => runBatchQueue(['queued']);
+    const retryFailed = () => runBatchQueue(['failed']);
+    function retryBatchItem(id) { const it = batchItems.find(x => x.id === id); if (it && it.status === 'failed') { it.status = 'queued'; runBatchQueue(['queued']); } }
+
+    // ---- 1 file / Batch switch ----
+    // 'single' | 'batch' (Bulk – Senior only) | 'oneshot' (CQ + MCQ only – Senior and Junior)
+    function inputMode() {
+        const s = document.getElementById('inputMode'); if (!s) return 'single';
+        if (s.value === 'oneshot') return 'oneshot';
+        return currentSegment() === 'senior' && s.value === 'batch' ? 'batch' : 'single';
+    }
+    function updateInputMode() {
+        const sel = document.getElementById('inputMode');
+        const bulkOpt = sel && sel.querySelector('option[value="batch"]');
+        if (bulkOpt) { bulkOpt.disabled = currentSegment() !== 'senior'; if (bulkOpt.disabled && sel.value === 'batch') sel.value = 'single'; }
+        const b = inputMode() !== 'single';
+        const row = document.getElementById('inputModeRow'); if (row) row.style.display = '';
+        for (const id of ['singleCard', 'previewCard', 'generateBtn', 'resultSection']) { const el = document.getElementById(id); if (el) el.style.display = b ? 'none' : ''; }
+        const bc = document.getElementById('batchCard'); if (bc) bc.style.display = b ? '' : 'none';
+        if (b) renderBatch();
+    }
+    function onInputModeChange() { try { localStorage.setItem(KEY + '_inmode', document.getElementById('inputMode').value); } catch (e) {} updateInputMode(); }
+    document.addEventListener('DOMContentLoaded', () => {
+        try { const v = localStorage.getItem(KEY + '_inmode'); if (v) document.getElementById('inputMode').value = v; } catch (e) {}
+        const bi = document.getElementById('batchInput'), dz = document.getElementById('batchDrop');
+        bi.addEventListener('change', async e => { await addBatchFiles(e.target.files); bi.value = ''; });
+        ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('dragover'); }));
+        ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('dragover'); }));
+        dz.addEventListener('drop', e => addBatchFiles(e.dataTransfer.files));
+        updateInputMode();
+    });
 </script>
 
+<script>
+// =====================================================================
+//  SHEET TO MCQ  (separate segment; reuses the existing MCQ slide builder, templates, cover identity and math markers)
+//   .xlsx  ->  rows  ->  decks (class + subject, numbering restart)  ->  template per subject  ->  MCQ TSV  ->  generateUnifiedPPTX()
+// =====================================================================
+const SHEET = { file: null, rows: [], images: new Map(), decks: [], sheetIssues: [], running: false, imgCache: new Map(), imgStat: { embedded: 0, fetched: 0, failed: 0 } };
+
+// ---------- show / hide the segment ----------
+const SHEET_HIDE_IDS = ['groupRow', 'modeRow', 'inputModeRow', 'juniorRow', 'templateRow', 'templateStatus', 'resetLayoutBtn', 'singleCard', 'previewCard', 'layoutCard', 'generateBtn', 'resultSection', 'batchCard'];
+function updateSheetMode() {
+    const on = document.getElementById('segmentSelect').value === 'sheet';
+    const card = document.getElementById('sheetCard'); if (card) card.style.display = on ? '' : 'none';
+    if (on) { for (const id of SHEET_HIDE_IDS) { const el = document.getElementById(id); if (el) el.style.display = 'none'; } sheetRender(); }
+    else { for (const id of SHEET_HIDE_IDS) { const el = document.getElementById(id); if (el) el.style.display = ''; } }
+    return on;
+}
+function sheetCoverChanged() { /* the cover text is read when a deck is generated */ }
+
+// ---------- reading the sheet ----------
+const SH_NS_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const shColNum = ref => { let n = 0; for (const ch of String(ref).replace(/[0-9]/g, '')) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+const shEls = (doc, name) => Array.from(doc.getElementsByTagNameNS('*', name));
+async function shReadXlsx(file) {
+    const zip = await JSZip.loadAsync(await file.arrayBuffer());
+    const dp = new DOMParser();
+    const xml = async p => { const f = zip.file(p); return f ? dp.parseFromString(await f.async('string'), 'application/xml') : null; };
+    const wb = await xml('xl/workbook.xml'); if (!wb) throw new Error('This is not an .xlsx file (no workbook found).');
+    const wbRels = await xml('xl/_rels/workbook.xml.rels');
+    const first = shEls(wb, 'sheet')[0]; if (!first) throw new Error('The workbook has no sheet.');
+    const rid = first.getAttributeNS(SH_NS_R, 'id') || first.getAttribute('r:id');
+    const rel = shEls(wbRels, 'Relationship').find(r => r.getAttribute('Id') === rid);
+    let sheetPath = rel.getAttribute('Target'); sheetPath = sheetPath.startsWith('/') ? sheetPath.slice(1) : 'xl/' + sheetPath;
+    const ssDoc = await xml('xl/sharedStrings.xml'); const ss = [];
+    if (ssDoc) for (const si of shEls(ssDoc, 'si')) { let t = ''; for (const n of shEls(si, 't')) { if (n.parentNode.localName !== 'rPh') t += n.textContent; } ss.push(t); }
+    const sh = await xml(sheetPath); const rows = [];
+    for (const row of shEls(sh, 'row')) {
+        const c = {};
+        for (const cell of Array.from(row.children).filter(x => x.localName === 'c')) {
+            const ci = shColNum(cell.getAttribute('r')); const t = cell.getAttribute('t'); const v = Array.from(cell.children).find(x => x.localName === 'v');
+            let val = null;
+            if (t === 's' && v) val = ss[parseInt(v.textContent, 10)];
+            else if (t === 'inlineStr') val = shEls(cell, 't').map(x => x.textContent).join('');
+            else if (v) val = v.textContent;
+            if (val != null && String(val) !== '') c[ci] = String(val);
+        }
+        rows.push({ r: parseInt(row.getAttribute('r'), 10), c });
+    }
+    // pictures embedded in the cells (drawing anchors)
+    const images = new Map();
+    const sheetRelPath = sheetPath.replace(/([^/]+)$/, '_rels/$1.rels'); const sRels = await xml(sheetRelPath);
+    const dRel = sRels && shEls(sRels, 'Relationship').find(r => /\/drawing$/.test(r.getAttribute('Type')));
+    if (dRel) {
+        const drawPath = 'xl/' + dRel.getAttribute('Target').replace(/^\.\.\//, '');
+        const dr = await xml(drawPath); const drRels = await xml(drawPath.replace(/([^/]+)$/, '_rels/$1.rels'));
+        const rmap = {}; if (drRels) for (const r of shEls(drRels, 'Relationship')) rmap[r.getAttribute('Id')] = r.getAttribute('Target');
+        if (dr) for (const anc of Array.from(dr.documentElement.children)) {
+            const from = shEls(anc, 'from')[0]; const blip = shEls(anc, 'blip')[0]; if (!from || !blip) continue;
+            const col = parseInt(shEls(from, 'col')[0].textContent, 10), row0 = parseInt(shEls(from, 'row')[0].textContent, 10);
+            const tgt = rmap[blip.getAttributeNS(SH_NS_R, 'embed') || blip.getAttribute('r:embed')]; if (!tgt) continue;
+            const mp = 'xl/' + tgt.replace(/^\.\.\//, ''); const f = zip.file(mp); if (!f) continue;
+            const ext = (mp.split('.').pop() || 'png').toLowerCase();
+            images.set((row0 + 1) + ':' + col, 'data:image/' + (ext === 'jpg' ? 'jpeg' : ext) + ';base64,' + await f.async('base64'));
+        }
+    }
+    return { rows, images };
+}
+async function shReadCsv(file) {
+    const res = Papa.parse(await file.text(), { header: false, skipEmptyLines: 'greedy' });
+    return { rows: res.data.map((arr, i) => { const c = {}; arr.forEach((v, k) => { if (v !== '' && v != null) c[k] = String(v); }); return { r: i + 1, c }; }), images: new Map() };
+}
+
+// ---------- structure: columns, classes, subjects ----------
+function shColumns(headerRow) {
+    const H = {}; for (const [k, v] of Object.entries(headerRow.c)) H[String(v).trim().toLowerCase()] = parseInt(k, 10);
+    const find = re => { const k = Object.keys(H).find(x => re.test(x)); return k == null ? undefined : H[k]; };
+    const col = { cls: find(/^class/), subject: find(/^subject/), ref: find(/ref/), si: H['si'], title: H['title'] != null ? H['title'] : H['question'], image: H['image'], expl: H['explanation'], opt: [] };
+    for (let n = 1; n <= 5; n++) col.opt.push({ text: H[`options_${n}_answer`], ok: H[`options_${n}_is_correct`], img: H[`options_${n}_image`] });
+    return col;
+}
+function shNormClass(raw) {
+    const s = String(raw || '').replace(/\s+/g, ' ').trim();
+    const two = /class\s*-?\s*(\d+)\s*[+\-–]\s*(\d+)/i.exec(s), one = /class\s*-?\s*(\d+)/i.exec(s);
+    if (two) return { cls: `Class ${two[1]}-${two[2]}`, no: `${two[1]}-${two[2]}`, ok: true };
+    if (one) return { cls: `Class ${one[1]}`, no: one[1], ok: true };
+    return { cls: s, no: s, ok: false };
+}
+const SH_BN_DIG = '০১২৩৪৫৬৭৮৯';
+const shBnNum = n => String(n).replace(/\d/g, d => SH_BN_DIG[+d]);
+const SH_BN_ORD = { 5: '৫ম', 6: '৬ষ্ঠ', 7: '৭ম', 8: '৮ম', 9: '৯ম', 10: '১০ম', 11: 'একাদশ', 12: 'দ্বাদশ' };
+function shBnClass(no) { const f = n => SH_BN_ORD[+n] || shBnNum(n) + 'ম'; const p = String(no).split('-'); return /^\d+(-\d+)?$/.test(String(no)) ? (p.length === 2 ? f(p[0]) + ' ও ' + f(p[1]) : f(p[0])) + ' শ্রেণী' : String(no); }
+// first guess for the subject name written on the cover; every deck's name stays editable in the table
+const SH_BN_SUBJ = { 'bangla 1st paper': 'বাংলা ১ম পত্র', 'bangla 2nd paper': 'বাংলা ২য় পত্র', 'math': 'গণিত', 'science': 'বিজ্ঞান', 'bgs': 'বাংলাদেশ ও বিশ্বপরিচয়', 'ict': 'তথ্য ও যোগাযোগ প্রযুক্তি', 'physics': 'পদার্থবিজ্ঞান', 'chemistry': 'রসায়ন', 'biology': 'জীববিজ্ঞান', 'higher math': 'উচ্চতর গণিত' };
+const shBnSubject = s => SH_BN_SUBJ[String(s).trim().toLowerCase()] || String(s);
+
+// ---------- LaTeX  ->  PowerPoint (OMML) equation ----------
+const SH_SYM = { times: '×', cdot: '·', circ: '°', pi: 'π', theta: 'θ', Delta: 'Δ', infty: '∞', in: '∈', cap: '∩', cup: '∪', le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠', rightarrow: '→', to: '→', leftarrow: '←', pm: '±', div: '÷', alpha: 'α', beta: 'β', gamma: 'γ', lambda: 'λ', mu: 'μ', sigma: 'σ', phi: 'φ', omega: 'ω', angle: '∠', triangle: '△', therefore: '∴', because: '∵', approx: '≈', subset: '⊂', subseteq: '⊆', emptyset: '∅', vert: '|', mid: '|', quad: ' ', qquad: '  ', prime: '′', degree: '°', parallel: '∥', perp: '⊥', cong: '≅', ldots: '…', dots: '…', cdots: '⋯', Rightarrow: '⇒', Leftrightarrow: '⇔', forall: '∀', exists: '∃', notin: '∉', setminus: '∖', Sigma: 'Σ', Omega: 'Ω', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', rho: 'ρ', tau: 'τ', psi: 'ψ', eta: 'η', zeta: 'ζ', kappa: 'κ', nu: 'ν', xi: 'ξ', chi: 'χ', Theta: 'Θ', Phi: 'Φ', Pi: 'Π', Lambda: 'Λ', Gamma: 'Γ' };
+const SH_SYM1 = { ',': ' ', ';': ' ', ' ': ' ', '!': '', '%': '%', '{': '{', '}': '}', '&': '&', '_': '_', '#': '#', '$': '$' };
+const SH_FUNC = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'log', 'ln', 'lim', 'exp', 'min', 'max', 'sinh', 'cosh', 'tanh', 'arcsin', 'arccos', 'arctan', 'det', 'gcd']);
+const SH_BB = { R: 'ℝ', N: 'ℕ', Z: 'ℤ', Q: 'ℚ', C: 'ℂ' };
+const shEsc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function shParseTex(str, warn) {
+    let i = 0; const out = [];
+    const ws = () => { while (i < str.length && /\s/.test(str[i])) i++; };
+    const group = () => { let d = 0; const st = i + 1; for (; i < str.length; i++) { const c = str[i]; if (c === '\\') { i++; continue; } if (c === '{') d++; else if (c === '}') { d--; if (d === 0) { const r = str.slice(st, i); i++; return r; } } } return str.slice(st); };
+    const cmd = () => /^\\([A-Za-z]+|[^A-Za-z])/.exec(str.slice(i));
+    const cmdAtoms = name => {
+        if (SH_SYM[name] != null) return [{ t: 'ch', v: SH_SYM[name] }];
+        if (SH_FUNC.has(name)) return [{ t: 'fn', v: name }];
+        if (name in SH_SYM1) return SH_SYM1[name] === '' ? [] : [{ t: 'ch', v: SH_SYM1[name] }];
+        if (name === '\\') return [{ t: 'ch', v: ' ' }];
+        if (warn) warn('unsupported LaTeX command \\' + name + ' (kept as text)');
+        return [{ t: 'ch', v: name }];
+    };
+    const arg = () => {
+        ws();
+        if (str[i] === '{') return shParseTex(group(), warn);
+        if (str[i] === '\\') { const m = cmd(); i += m[0].length; return cmdAtoms(m[1]); }
+        if (i >= str.length) return [];
+        const cp = String.fromCodePoint(str.codePointAt(i)); i += cp.length; return [{ t: 'ch', v: cp }];
+    };
+    const matching = (open, close, from) => { let d = 0; for (let j = from; j < str.length; j++) { if (str[j] === '\\') { j++; continue; } if (str[j] === open) d++; else if (str[j] === close) { d--; if (d === 0) return j; } } return -1; };
+    while (i < str.length) {
+        const c = str[i];
+        if (/\s/.test(c)) { i++; continue; }
+        if (c === '{') { out.push({ t: 'grp', k: shParseTex(group(), warn) }); continue; }
+        if (c === '^' || c === '_') {
+            i++; const a = arg(); const base = out.pop() || { t: 'ch', v: '' };
+            if (base.t === 'sup' && c === '_') out.push({ t: 'subsup', b: base.b, sub: a, sup: base.s });
+            else if (base.t === 'sub' && c === '^') out.push({ t: 'subsup', b: base.b, sub: base.s, sup: a });
+            else out.push(c === '^' ? { t: 'sup', b: base, s: a } : { t: 'sub', b: base, s: a });
+            continue;
+        }
+        if (c === '(') { const j = matching('(', ')', i); if (j > 0) { out.push({ t: 'd', beg: '(', end: ')', k: shParseTex(str.slice(i + 1, j), warn) }); i = j + 1; continue; } }
+        if (c === '[' && false) { /* square brackets stay plain characters */ }
+        if (c === '\\') {
+            const m = cmd(); if (!m) { i++; continue; } i += m[0].length; const name = m[1];
+            if (name === 'frac' || name === 'dfrac' || name === 'tfrac') { const n = arg(), d = arg(); out.push({ t: 'frac', n, d }); continue; }
+            if (name === 'sqrt') { let deg = null; ws(); if (str[i] === '[') { const j = str.indexOf(']', i); deg = shParseTex(str.slice(i + 1, j), warn); i = j + 1; } out.push({ t: 'rad', deg, k: arg() }); continue; }
+            if (name === 'vec') { out.push({ t: 'acc', chr: '⃗', k: arg() }); continue; }
+            if (name === 'hat') { out.push({ t: 'acc', chr: '̂', k: arg() }); continue; }
+            if (name === 'overline' || name === 'bar') { out.push({ t: 'bar', k: arg() }); continue; }
+            if (name === 'text' || name === 'mathrm' || name === 'textbf' || name === 'operatorname') { ws(); const txt = str[i] === '{' ? group() : (str[i++] || ''); out.push({ t: 'txt', v: txt }); continue; }
+            if (name === 'mathbb') { const g = arg(); const v = g.map(x => x.v || '').join(''); out.push({ t: 'ch', v: SH_BB[v] || v }); continue; }
+            if (name === 'left') { const open = str[i++] === '.' ? '' : str[i - 1]; let depth = 1, j = i; for (; j < str.length; j++) { if (str.startsWith('\\left', j)) depth++; else if (str.startsWith('\\right', j)) { depth--; if (depth === 0) break; } } const inner = str.slice(i, j); i = j + 6; let close = str[i++] || ''; if (close === '.') close = ''; if (close === '\\') { close = str[i++] || ''; } out.push({ t: 'd', beg: open === '\\' ? '{' : open, end: close, k: shParseTex(inner, warn) }); continue; }
+            if (name === 'right') continue;
+            for (const a of cmdAtoms(name)) out.push(a);
+            continue;
+        }
+        const cp = String.fromCodePoint(str.codePointAt(i));   // keep surrogate pairs (e.g. 𝑥) together
+        out.push({ t: 'ch', v: c === ',' ? ', ' : cp }); i += cp.length;
+    }
+    return out;
+}
+function shOmml(nodes) {
+    let out = '', run = '';
+    const flush = () => { if (run) { out += `<m:r><m:t xml:space="preserve">${shEsc(run)}</m:t></m:r>`; run = ''; } };
+    const seq = k => { const x = shOmml(k); return x || '<m:r><m:t></m:t></m:r>'; };
+    for (const n of nodes) {
+        switch (n.t) {
+            case 'ch': run += n.v === '-' ? '−' : n.v; break;
+            case 'txt': flush(); out += `<m:r><m:rPr><m:nor/></m:rPr><m:t xml:space="preserve">${shEsc(n.v)}</m:t></m:r>`; break;
+            case 'fn': flush(); out += `<m:r><m:rPr><m:sty m:val="p"/></m:rPr><m:t>${n.v}</m:t></m:r>`; break;
+            case 'grp': flush(); out += shOmml(n.k); break;
+            case 'frac': flush(); out += `<m:f><m:num>${seq(n.n)}</m:num><m:den>${seq(n.d)}</m:den></m:f>`; break;
+            case 'sup': flush(); out += `<m:sSup><m:e>${seq([n.b])}</m:e><m:sup>${seq(n.s)}</m:sup></m:sSup>`; break;
+            case 'sub': flush(); out += `<m:sSub><m:e>${seq([n.b])}</m:e><m:sub>${seq(n.s)}</m:sub></m:sSub>`; break;
+            case 'subsup': flush(); out += `<m:sSubSup><m:e>${seq([n.b])}</m:e><m:sub>${seq(n.sub)}</m:sub><m:sup>${seq(n.sup)}</m:sup></m:sSubSup>`; break;
+            case 'rad': flush(); out += n.deg ? `<m:rad><m:deg>${seq(n.deg)}</m:deg><m:e>${seq(n.k)}</m:e></m:rad>` : `<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e>${seq(n.k)}</m:e></m:rad>`; break;
+            case 'acc': flush(); out += `<m:acc><m:accPr><m:chr m:val="${n.chr}"/></m:accPr><m:e>${seq(n.k)}</m:e></m:acc>`; break;
+            case 'bar': flush(); out += `<m:bar><m:barPr><m:pos m:val="top"/></m:barPr><m:e>${seq(n.k)}</m:e></m:bar>`; break;
+            case 'd': flush(); out += `<m:d><m:dPr><m:begChr m:val="${shEsc(n.beg)}"/><m:endChr m:val="${shEsc(n.end)}"/></m:dPr><m:e>${seq(n.k)}</m:e></m:d>`; break;
+        }
+    }
+    flush(); return out;
+}
+// The sheet writes maths as  [[$$ ... $$]]  or  $ ... $ . Text outside \text{} becomes an inline PowerPoint equation; \text{...} stays normal text.
+function shConvertText(s, warn) {
+    s = String(s == null ? '' : s).replace(/\r\n?/g, '\n');
+    const re = /\[\[\$\$([\s\S]*?)\$\$\]\]|\$([^$\n][^$]*?)\$/g;
+    let out = '', last = 0, m;
+    const addMath = (tex) => {
+        // split off \text{...} pieces (normal text) from the equation pieces
+        let i = 0, buf = '';
+        const mathPiece = (t) => {
+            t = t.trim(); if (!t) { return; }
+            if (t === '\\\\') { out += ' '; return; }
+            // "x[[$$^2$$]]": an exponent / subscript alone takes the character before it as its base
+            if (/^[\^_]/.test(t)) { const mm = /([A-Za-z0-9ঀ-৿\u{1D400}-\u{1D7FF})\]])$/u.exec(out); if (mm && !/[-]$/.test(out)) { out = out.slice(0, -mm[1].length); t = mm[1] + t; } }
+            out += mxEncodeMath(shOmml(shParseTex(t, warn)));
+        };
+        while (i < tex.length) {
+            const k = tex.indexOf('\\text{', i);
+            if (k < 0) { buf = tex.slice(i); mathPiece(buf); break; }
+            mathPiece(tex.slice(i, k));
+            let d = 0, j = k + 5, st = j + 1;
+            for (; j < tex.length; j++) { if (tex[j] === '{') d++; else if (tex[j] === '}') { d--; if (d === 0) break; } }
+            out += tex.slice(st, j); i = j + 1;
+        }
+    };
+    while ((m = re.exec(s))) { out += s.slice(last, m.index); addMath(m[1] != null ? m[1] : m[2]); last = m.index + m[0].length; }
+    out += s.slice(last);
+    if (/\[\[\$\$|\$\$\]\]/.test(out) && warn) warn('an equation delimiter [[$$ … $$]] is not closed');
+    return out;
+}
+
+// ---------- decks ----------
+function shBuildDecks(rows, col) {
+    const issues = []; const decks = [];
+    const g = (r, ci) => (ci == null ? '' : String(r.c[ci] == null ? '' : r.c[ci]).trim());
+    let cur = null, prevSi = null;
+    for (const r of rows) {
+        const nc = shNormClass(g(r, col.cls)), subject = g(r, col.subject).replace(/\s+/g, ' ');
+        if (!g(r, col.title) && !g(r, col.opt[0].text) && !subject && !g(r, col.cls)) continue;   // empty row
+        const siRaw = g(r, col.si), si = siRaw === '' ? NaN : parseFloat(siRaw);
+        const key = nc.cls + '|' + subject;
+        const restart = cur && si === 1 && prevSi != null && prevSi > 1;
+        if (!cur || cur.key !== key || restart) {
+            cur = { id: decks.length + 1, key, cls: nc.cls, clsNo: nc.no, subject, rows: [], issues: [], status: 'ready', tpl: null, tplError: '', blob: null, err: '', log: '', outName: '' };
+            if (!nc.ok) cur.issues.push({ lv: 'warn', row: r.r, msg: `class "${g(r, col.cls)}" is not in the form "Class N" – used as written` });
+            if (!subject) cur.issues.push({ lv: 'error', row: r.r, msg: 'subject name is empty' });
+            decks.push(cur); prevSi = null;
+        }
+        if (!nc.ok && g(r, col.cls) === '') cur.issues.push({ lv: 'warn', row: r.r, msg: 'class is empty on this row' });
+        if (!isNaN(si)) {
+            if (prevSi != null && si === prevSi) cur.issues.push({ lv: 'warn', row: r.r, msg: `duplicate MCQ number ${si}` });
+            else if (prevSi != null && si !== prevSi + 1 && !(si === 1)) cur.issues.push({ lv: 'warn', row: r.r, msg: `MCQ numbering jumps from ${prevSi} to ${si}` });
+            prevSi = si;
+        } else cur.issues.push({ lv: 'warn', row: r.r, msg: 'MCQ number (SI) is missing' });
+        const q = { row: r.r, si: isNaN(si) ? '' : String(si), ref: g(r, col.ref), title: g(r, col.title), image: { key: r.r + ':' + col.image, url: g(r, col.image) }, expl: g(r, col.expl), opts: [] };
+        for (let n = 0; n < 5; n++) {
+            const o = col.opt[n]; if (!o || o.text == null) continue;
+            q.opts.push({ text: g(r, o.text), ok: g(r, o.ok), image: { key: o.img != null ? r.r + ':' + o.img : '', url: o.img != null ? g(r, o.img) : '' } });
+        }
+        cur.rows.push(q);
+    }
+    // checks that need the whole deck
+    for (const d of decks) {
+        const keep = [];
+        for (const q of d.rows) {
+            const has = o => o.text || o.image.url || SHEET.images.has(o.image.key);
+            if (!q.title) { d.issues.push({ lv: 'error', row: q.row, msg: `MCQ ${q.si || '?'}: the question (title) is empty – skipped` }); continue; }
+            const filled = q.opts.filter(has);
+            if (filled.length < 2) { d.issues.push({ lv: 'error', row: q.row, msg: `MCQ ${q.si || '?'}: fewer than two options – skipped` }); continue; }
+            const bad = q.opts.filter(o => o.ok !== '' && !/^(1|0)(\.0+)?$/.test(o.ok));
+            if (bad.length) d.issues.push({ lv: 'error', row: q.row, msg: `MCQ ${q.si}: invalid answer marking "${bad[0].ok}" (must be 1 or 0)` });
+            const nOk = q.opts.filter(o => /^1(\.0+)?$/.test(o.ok)).length;
+            if (nOk === 0) d.issues.push({ lv: 'warn', row: q.row, msg: `MCQ ${q.si}: no option is marked correct` });
+            if (nOk > 1) d.issues.push({ lv: 'warn', row: q.row, msg: `MCQ ${q.si}: ${nOk} options are marked correct` });
+            q.opts.forEach((o, k) => { if (!has(o) && /^1(\.0+)?$/.test(o.ok)) d.issues.push({ lv: 'warn', row: q.row, msg: `MCQ ${q.si}: option ${k + 1} is the correct answer but has no text and no picture` }); });
+            keep.push(q);
+        }
+        d.rows = keep;
+        d.clsLabel = shBnClass(d.clsNo); d.subLabel = shBnSubject(d.subject);
+    }
+    // file names: "Class 9 - Math.pptx" (a repeated name gets " (2)")
+    const used = {};
+    for (const d of decks) {
+        const base = (d.cls + ' - ' + d.subject).replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim(); const k = base.toLowerCase();
+        used[k] = (used[k] || 0) + 1;
+        d.outName = base + (used[k] > 1 ? ` (${used[k]})` : '') + '.pptx';
+        if (used[k] > 1) d.issues.push({ lv: 'warn', row: d.rows[0] ? d.rows[0].row : 0, msg: `the same class + subject appears again later in the sheet: written as "${d.outName}"` });
+    }
+    return { decks, issues };
+}
+
+// ---------- template for each subject ----------
+function shResolveTemplate(deck) {
+    const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9ঀ-৿]+/g, ' ').trim();
+    const subj = norm(deck.subject), cls = norm(deck.cls), all = tplEntries();
+    const listed = e => (e.sheetSubjects || []).some(x => norm(x) === subj);
+    let hit = all.filter(listed);
+    if (hit.length > 1) { const byCls = hit.filter(e => !e.sheetClasses || e.sheetClasses.map(norm).includes(cls)); if (byCls.length) hit = byCls; }
+    if (hit.length > 1) { const exact = hit.filter(e => e.sheetClasses && e.sheetClasses.map(norm).includes(cls)); if (exact.length) hit = exact; }
+    if (hit.length === 1) return { entry: hit[0] };
+    if (hit.length > 1) return { error: `more than one template matches "${deck.subject}": ${hit.map(e => e.id).join(', ')}` };
+    // no explicit entry: a template whose label / id contains the whole subject name as words, if exactly one does
+    const re = new RegExp('(^| )' + subj.replace(/ /g, ' ') + '( |$)');
+    hit = all.filter(e => e.segment === 'junior' && re.test(norm(e.label + ' ' + e.id)));
+    if (hit.length === 1) return { entry: hit[0] };
+    if (hit.length > 1) return { error: `"${deck.subject}" matches several templates by name (${hit.map(e => e.id).join(', ')}); add "sheetSubjects": ["${deck.subject}"] to the right entry in templates/index.js` };
+    return { error: `no template for subject "${deck.subject}": add a template to the templates folder and list it in templates/index.js with "sheetSubjects": ["${deck.subject}"]` };
+}
+
+// ---------- pictures ----------
+const shDriveDirect = u => { const m = /drive\.google\.com\/file\/d\/([^/?#]+)/.exec(u) || /drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=([^&#]+)/.exec(u); return m ? 'https://drive.usercontent.google.com/download?id=' + m[1] + '&export=download' : u; };
+// Image helper (same contract on Vercel and in serve.py): GET /api/image?url=...  -> image bytes, or JSON {error}. Used when the browser may not read a link itself (CORS).
+function shHelperBases() {
+    const b = []; if (/^https?:$/.test(location.protocol)) b.push(location.origin + '/api/image');
+    b.push('http://localhost:8787/api/image'); return b;
+}
+let SH_HELPER_OK = null;      // null = not checked yet, string = working base address, false = none reachable
+async function shFindHelper() {
+    for (const base of shHelperBases()) {
+        try { const r = await fetch(base + '?ping=1', { cache: 'no-store' }); if (r.ok && (await r.text()).trim() === 'ok') return base; } catch (e) { /* try the next address */ }
+    }
+    return false;
+}
+async function shReadBlob(blob) { return new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(new Error('unreadable image')); fr.readAsDataURL(blob); }); }
+async function shFetchTimed(url, ms) {
+    const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), ms);
+    try { return await fetch(url, { signal: ctrl.signal }); } finally { clearTimeout(to); }
+}
+// downloads one link -> data URL. Throws Error(reason). 1) straight from the browser  2) through the image helper
+async function shDownload(url) {
+    if (!/^https?:\/\//i.test(url)) throw new Error('not a web link: "' + url.slice(0, 40) + '"');
+    let directReason = '';
+    try {
+        const r = await shFetchTimed(shDriveDirect(url), 30000);
+        if (r.ok && /^image\//i.test(r.headers.get('content-type') || '')) return await shReadBlob(await r.blob());
+        directReason = r.ok ? 'the link is not an image (' + (r.headers.get('content-type') || 'unknown type') + ')' : 'HTTP ' + r.status;
+        if (r.status === 404) throw new Error('image not found (HTTP 404) - the link is broken');
+    } catch (e) { if (/HTTP 404/.test(e.message)) throw e; directReason = e.name === 'AbortError' ? 'timed out' : 'blocked by the site (no browser access)'; }
+    // fall back to the helper
+    if (SH_HELPER_OK === null) SH_HELPER_OK = await shFindHelper();
+    if (!SH_HELPER_OK) throw new Error('the browser cannot read this link (' + directReason + ') and the image helper is not running - open the tool through "start-local.bat" or the Vercel site, or use the sheet with the pictures embedded');
+    for (let attempt = 0; attempt < 2; attempt++) {
+        let r;
+        try { r = await shFetchTimed(SH_HELPER_OK + '?url=' + encodeURIComponent(url), 40000); }
+        catch (e) { if (attempt === 1) throw new Error(e.name === 'AbortError' ? 'download timed out' : 'the image helper could not be reached'); continue; }
+        if (r.ok && /^image\//i.test(r.headers.get('content-type') || '')) return await shReadBlob(await r.blob());
+        let msg = 'HTTP ' + r.status; try { const j = await r.json(); if (j && j.error) msg = j.error; } catch (e) { /* not JSON */ }
+        if (r.status >= 500 && r.status !== 502 && attempt === 0) continue;       // one retry for temporary server trouble
+        throw new Error(msg);
+    }
+    throw new Error('download failed');
+}
+async function shShrink(dataUrl, maxPx) {
+    const img = await loadImg(dataUrl);
+    const w = img.naturalWidth, h = img.naturalHeight, sc = Math.min(1, maxPx / Math.max(w, h));
+    if (sc >= 1) return dataUrl;
+    const cv = document.createElement('canvas'); cv.width = Math.round(w * sc); cv.height = Math.round(h * sc);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return cv.toDataURL(/^data:image\/jpe?g/.test(dataUrl) ? 'image/jpeg' : 'image/png', 0.9);
+}
+// returns {data} or {error}; the picture embedded in the sheet is used first, otherwise the link is downloaded
+async function shGetImage(ref, maxPx) {
+    if (!ref || (!ref.url && !SHEET.images.has(ref.key))) return null;
+    const ck = (SHEET.images.has(ref.key) ? 'cell:' + ref.key : 'url:' + ref.url) + '@' + maxPx;
+    if (SHEET.imgCache.has(ck)) return SHEET.imgCache.get(ck);
+    let res;
+    try {
+        let data;
+        if (SHEET.images.has(ref.key)) { data = SHEET.images.get(ref.key); SHEET.imgStat.embedded++; }
+        else { data = await shDownload(ref.url); SHEET.imgStat.fetched++; }
+        if (!/^data:image\/(png|jpe?g)/i.test(data)) {   // other formats (gif / webp / svg): converted to PNG so the PPTX library can embed them
+            const im = await loadImg(data); const cv = document.createElement('canvas'); cv.width = im.naturalWidth || 400; cv.height = im.naturalHeight || 300;
+            cv.getContext('2d').drawImage(im, 0, 0); data = cv.toDataURL('image/png');
+        }
+        res = { data: await shShrink(data, maxPx) };
+    } catch (e) { SHEET.imgStat.failed++; res = { error: e.message }; }
+    SHEET.imgCache.set(ck, res); return res;
+}
+
+// ---------- one deck: sheet rows -> the tool's MCQ table ----------
+async function shBuildTsv(deck) {
+    const cell = v => String(v == null ? '' : v).replace(/"/g, "'").replace(/[\t\r\n]+/g, ' ').trim();
+    const lines = [['SI', 'board', 'type', 'title', 'image',
+        ...[1, 2, 3, 4, 5].flatMap(n => [`options_${n}_answer`, `options_${n}_is_correct`, `options_${n}_image`, `options_${n}_audio`, `options_${n}_video`]), 'topic', 'explanation', 'explanation_images'].join('\t')];
+    for (const q of deck.rows) {
+        const warn = m => deck.issues.push({ lv: 'warn', row: q.row, msg: `MCQ ${q.si}: ${m}` });
+        const title = cell(shConvertText(q.title, warn));
+        const qi = await shGetImage(q.image, 1100);
+        if (qi && qi.error) deck.issues.push({ lv: 'error', row: q.row, msg: `MCQ ${q.si}: question picture not added – ${qi.error}` });
+        const vals = [q.si, cell(q.ref.replace(/^\s*\[|\]\s*$/g, '')), '', title, qi && qi.data ? qi.data : ''];
+        for (let n = 0; n < 5; n++) {
+            const o = q.opts[n];
+            if (!o) { vals.push('', '0', '', '', ''); continue; }
+            const oi = await shGetImage(o.image, 600);
+            if (oi && oi.error) deck.issues.push({ lv: 'error', row: q.row, msg: `MCQ ${q.si}: option ${n + 1} picture not added – ${oi.error}` });
+            vals.push(cell(shConvertText(o.text, warn)), /^1(\.0+)?$/.test(o.ok) ? '1' : '0', oi && oi.data ? oi.data : '', '', '');
+        }
+        const expl = q.expl ? q.expl.replace(/\r\n?/g, '\n').split('\n').map(l => cell(shConvertText(l, warn))).filter(Boolean).join(MCQ_LINEBREAK) : '';
+        vals.push('0', expl, '');
+        lines.push(vals.join('\t'));
+    }
+    return lines.join('\n');
+}
+
+// ---------- running ----------
+async function sheetGenerateDeck(deck) {
+    for (const [k, v] of Array.from(SHEET.imgCache)) if (v && v.error) SHEET.imgCache.delete(k);  if (SH_HELPER_OK === false) SH_HELPER_OK = null;
+    deck.status = 'processing'; deck.err = ''; deck.blob = null; deck.issues = deck.issues.filter(x => !/picture not added|^MCQ \d+: (unsupported|an equation)/.test(x.msg)); sheetRender();
+    const logEl = document.getElementById('logArea'); logEl.innerHTML = '';
+    document.getElementById('progressSection').classList.add('visible');
+    const saved = { layout: readLayout(), raw: document.getElementById('rawInputMaster').value, parsed: parsedMode };
+    BATCH_MODE = true; SHEET_MODE = true; BATCH_OUT_NAME = deck.outName; LAST_JOB_ERROR = ''; LAST_WARNINGS = [];
+    try {
+        if (!deck.tpl) throw new Error(deck.tplError || 'No template');
+        if (!deck.rows.length) throw new Error('No valid MCQ in this deck');
+        SHEET_TPL_ID = deck.tpl.id; SHEET_COVER = (document.getElementById('sheetCoverText').value || '').trim();
+        SHEET_IDENTITY = { cls: String(deck.clsLabel).trim(), subject: String(deck.subLabel).trim() };
+        const tsv = await shBuildTsv(deck);
+        const tpl = await getSelectedTemplate(); writeLayout(layoutFromProfile(tpl));
+        document.getElementById('rawInputMaster').value = tsv;
+        parsedMode = getProcessingMode() === 'masterbook' ? 'masterbook' : 'existing';
+        generatedBlob = null;
+        const ok = await generateUnifiedPPTX();
+        if (!ok || !generatedBlob) throw new Error(LAST_JOB_ERROR || 'Generation failed.');
+        deck.blob = generatedBlob; deck.status = 'done';
+    } catch (e) { deck.status = 'failed'; deck.err = e.message; log('❌ ' + e.message, 'err'); }
+    finally {
+        deck.log = logEl.innerText;
+        BATCH_MODE = false; SHEET_MODE = false; SHEET_TPL_ID = ''; SHEET_IDENTITY = null; SHEET_COVER = ''; BATCH_OUT_NAME = ''; generatedBlob = null;
+        document.getElementById('rawInputMaster').value = saved.raw; parsedMode = saved.parsed; try { writeLayout(saved.layout); } catch (e) {}
+        sheetRender();
+    }
+}
+async function sheetRun(statuses) {
+    if (SHEET.running) return; SHEET.running = true; sheetRender();
+    const todo = SHEET.decks.filter(d => statuses.includes(d.status)); let i = 0;
+    for (const d of todo) { i++; setProgress((i - 1) / todo.length * 100, `Deck ${i} of ${todo.length}: ${d.outName}`); await sheetGenerateDeck(d); await sleep(30); }
+    SHEET.running = false; setProgress(100, `Finished: ${SHEET.decks.filter(d => d.status === 'done').length} deck(s) generated, ${SHEET.decks.filter(d => d.status === 'failed' || d.status === 'notemplate').length} not generated.`);
+    sheetRender();
+}
+const sheetGenerateAll = () => sheetRun(['ready', 'failed']);
+const sheetRetryFailed = () => sheetRun(['failed']);
+function sheetDownloadDeck(id) { const d = SHEET.decks.find(x => x.id === id); if (d && d.blob) triggerDownload(d.blob, d.outName); }
+async function sheetDownloadZip() {
+    const done = SHEET.decks.filter(d => d.status === 'done' && d.blob); if (!done.length) return alert('No finished decks yet.');
+    const zip = new JSZip(); for (const d of done) zip.file(d.outName, d.blob);
+    triggerDownload(await zip.generateAsync({ type: 'blob', compression: 'STORE' }), 'Sheet_to_MCQ_' + done.length + '_decks.zip');
+}
+function sheetShowLog(id) { const d = SHEET.decks.find(x => x.id === id); const el = document.getElementById('sheetLogBox'); if (d) { el.style.display = 'block'; el.textContent = '— ' + d.outName + ' —\n' + (d.log || '(no log yet)'); } }
+function sheetEdit(id, field, v) { const d = SHEET.decks.find(x => x.id === id); if (d) d[field] = v; }
+
+// ---------- loading a file ----------
+async function sheetLoad(file) {
+    SHEET.file = file; SHEET.decks = []; SHEET.sheetIssues = []; SHEET.imgCache.clear(); SHEET.imgStat = { embedded: 0, fetched: 0, failed: 0 };
+    document.getElementById('sheetFileName').textContent = 'Selected: ' + file.name;
+    try {
+        const parsed = /\.csv$/i.test(file.name) ? await shReadCsv(file) : await shReadXlsx(file);
+        SHEET.rows = parsed.rows; SHEET.images = parsed.images;
+        const header = parsed.rows[0]; if (!header) throw new Error('The sheet is empty.');
+        const col = shColumns(header);
+        const need = { 'Class': col.cls, 'Subject & Paper': col.subject, 'SI': col.si, 'title': col.title, 'options_1_answer': col.opt[0].text, 'options_2_answer': col.opt[1].text, 'options_1_is_correct': col.opt[0].ok };
+        const miss = Object.keys(need).filter(k => need[k] == null);
+        if (miss.length) throw new Error('These columns were not found in the first row: ' + miss.join(', '));
+        const { decks, issues } = shBuildDecks(parsed.rows.slice(1), col);
+        SHEET.decks = decks; SHEET.sheetIssues = issues;
+        const nLinks = decks.reduce((a, d) => a + d.rows.reduce((s, q) => s + [q.image].concat(q.opts.map(o => o.image)).filter(im => im && im.url && !SHEET.images.has(im.key)).length, 0), 0);
+        if (nLinks) { SH_HELPER_OK = await shFindHelper(); SHEET.sheetIssues.push(SH_HELPER_OK ? { lv: 'info', row: 0, msg: nLinks + ' picture link(s) will be downloaded and embedded (image helper: ' + SH_HELPER_OK + ').' } : { lv: 'warn', row: 0, msg: nLinks + ' picture link(s) in the sheet are not embedded and the image helper is not reachable: links that the browser cannot read directly will fail. Open the tool through start-local.bat (or the Vercel site), or use the sheet with embedded pictures.' }); }
+        for (const d of decks) { const t = shResolveTemplate(d); if (t.entry) d.tpl = t.entry; else { d.tplError = t.error; d.status = 'notemplate'; } }
+    } catch (e) { SHEET.sheetIssues = [{ lv: 'error', row: 0, msg: e.message }]; }
+    sheetRender();
+}
+document.addEventListener('DOMContentLoaded', () => {
+    const inp = document.getElementById('sheetInput'), dz = document.getElementById('sheetDrop'); if (!inp) return;
+    inp.addEventListener('change', e => { if (e.target.files[0]) sheetLoad(e.target.files[0]); inp.value = ''; });
+    ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('dragover'); }));
+    ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('dragover'); }));
+    dz.addEventListener('drop', e => { if (e.dataTransfer.files[0]) sheetLoad(e.dataTransfer.files[0]); });
+});
+
+// ---------- display ----------
+const SH_STATUS = { ready: '⏳ Ready', processing: '⚙ Generating…', done: '✅ Done', failed: '❌ Failed', notemplate: '⛔ No template' };
+function sheetRender() {
+    const box = document.getElementById('sheetDecks'); if (!box) return;
+    const esc = escapeHtml, D = SHEET.decks;
+    const nq = D.reduce((a, d) => a + d.rows.length, 0), nDone = D.filter(d => d.status === 'done').length;
+    const nWarn = D.reduce((a, d) => a + d.issues.filter(x => x.lv === 'warn').length, 0), nErr = D.reduce((a, d) => a + d.issues.filter(x => x.lv === 'error').length, 0);
+    const st = SHEET.imgStat;
+    document.getElementById('sheetSummary').textContent = D.length ? `${D.length} deck(s) · ${nq} MCQ(s) · ✅ ${nDone} generated · ⛔ ${D.filter(d => d.status === 'notemplate').length} without template · ⚠ ${nWarn} warning(s) · ❌ ${nErr} problem(s) · pictures: ${st.embedded} embedded, ${st.fetched} downloaded, ${st.failed} failed` : 'No sheet loaded yet.';
+    document.getElementById('sheetIssues').innerHTML = SHEET.sheetIssues.map(x => `<div style="color:${x.lv === 'error' ? '#ff6b6b' : x.lv === 'warn' ? 'var(--warning)' : 'var(--accent)'};font-size:13px;margin-bottom:6px">${x.lv === 'error' ? '❌' : x.lv === 'warn' ? '⚠' : 'ℹ'} ${esc(x.msg)}</div>`).join('');
+    const busy = SHEET.running;
+    document.getElementById('sheetRunBtn').disabled = busy || !D.some(d => d.status === 'ready' || d.status === 'failed');
+    document.getElementById('sheetRetryBtn').disabled = busy || !D.some(d => d.status === 'failed');
+    document.getElementById('sheetZipBtn').disabled = !nDone;
+    box.innerHTML = D.map(d => {
+        const iss = d.issues.length ? `<details style="margin-top:4px"><summary style="cursor:pointer;font-size:12px;color:var(--warning)">⚠ ${d.issues.filter(x => x.lv === 'warn').length} warning(s), ${d.issues.filter(x => x.lv === 'error').length} problem(s)</summary>${d.issues.map(x => `<div style="font-size:12px;color:${x.lv === 'error' ? '#ff6b6b' : 'var(--warning)'}">sheet row ${x.row}: ${esc(x.msg)}</div>`).join('')}</details>` : '';
+        const tpl = d.tpl ? `<span style="color:var(--accent)">🎨 ${esc(d.tpl.label)}</span>` : `<span style="color:#ff6b6b">${esc(d.tplError)}</span>`;
+        const btns = (d.status === 'done' ? `<button class="secondary-btn" onclick="sheetDownloadDeck(${d.id})">⬇ PPTX</button>` : '') + (d.log ? `<button class="secondary-btn" onclick="sheetShowLog(${d.id})">Log</button>` : '');
+        const inp = (f, v, w) => `<input value="${esc(v)}" ${busy ? 'disabled' : ''} oninput="sheetEdit(${d.id},'${f}',this.value)" style="width:${w}px;padding:4px 6px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:12px">`;
+        return `<div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;background:var(--surface2)">
+          <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+            <div style="min-width:0;flex:1"><div style="font-size:13px;word-break:break-all">📘 <b>${esc(d.outName)}</b> <span style="opacity:.7">· ${d.rows.length} MCQ</span></div>
+              <div style="font-size:12px;margin-top:3px">${tpl}</div>
+              <div style="font-size:12px;margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">Cover: ${inp('clsLabel', d.clsLabel, 130)} ${inp('subLabel', d.subLabel, 170)}</div>
+              ${d.err ? `<div style="font-size:12px;color:#ff6b6b">${esc(d.err)}</div>` : ''}${iss}</div>
+            <div style="font-size:12px;white-space:nowrap">${SH_STATUS[d.status] || d.status}</div><div style="display:flex;gap:6px">${btns}</div></div></div>`;
+    }).join('');
+}
+
+</script>
 </body>
 </html>
